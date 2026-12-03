@@ -337,12 +337,14 @@ it("saves a chord playback count separately from its lyric position", async () =
     expect(container.textContent).not.toContain("Loop bar");
     act(() => container.querySelector<HTMLInputElement>(".musician-slot-editor input")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     act(() => Array.from(container.querySelectorAll<HTMLButtonElement>(".musician-slot.has-chord")).find(button => button.textContent === "G")!.click());
+    const alternative = container.querySelector<HTMLInputElement>('[aria-label="Alternative chord with voices"]')!;
+    act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(alternative, "F"); alternative.dispatchEvent(new Event("input", { bubbles: true })); });
     const beat = container.querySelector<HTMLSelectElement>('[aria-label="Chord playback beat"]')!;
     act(() => { beat.value = "3.5"; beat.dispatchEvent(new Event("change", { bubbles: true })); });
     act(() => Array.from(container.querySelectorAll("button")).find(button => button.textContent === "Done")!.click());
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Save song"]')!.click());
     const payload = vi.mocked(updateSong).mock.calls[vi.mocked(updateSong).mock.calls.length - 1][1];
-    expect(parseChordChart(payload.chords ?? null).document.annotations[1]).toMatchObject({ anchorIndex: 8, chord: "G", beat: 3.5 });
+    expect(parseChordChart(payload.chords ?? null).document.annotations[1]).toMatchObject({ anchorIndex: 8, chord: "G", voiceChord: "F", beat: 3.5 });
     expect(payload.rhythm?.arrangements?.[0].chart).toBe("C@1 G@3.5");
   } finally { act(() => root.unmount()); vi.resetAllMocks(); }
 });

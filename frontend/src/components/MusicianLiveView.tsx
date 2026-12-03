@@ -1,3 +1,4 @@
+import { playbackChordAnnotations } from "../chordSheet";
 import { useSongHarmony } from "../useSongHarmony";
 import { BookOpen, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Guitar, Link2, LogOut, Music2, Pencil, ListMusic, AudioLines, ScrollText, Unlink2 } from "lucide-react";
 import type { CSSProperties } from "react";
@@ -651,6 +652,7 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
   const harmonyPanelId = useId();
   const liveSong = liveItem?.song_id ? songs.find((song) => song.id === liveItem.song_id) ?? null : null;
   const harmony = useSongHarmony(liveSong, harmonyOpen);
+  const [voicesEnabled, setVoicesEnabled] = useState(false);
   const [vocalRequest, setVocalRequest] = useState(0);
   const chordChart = useMemo(
     () => parseChordChart(liveSong?.chords ?? null, liveSong?.lyrics ?? null).document,
@@ -738,10 +740,10 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
       liveSong?.lyrics ?? "",
       pageLeadSlide?.text ?? "",
       pageLeadSlide?.slideKind,
-      chordChart.annotations,
+      playbackChordAnnotations(chordChart.annotations, voicesEnabled),
       leadPageContext.sourceOffset,
     ),
-    [chordChart.annotations, liveSong?.lyrics, pageLeadSlide?.slideKind, pageLeadSlide?.text, leadPageContext.sourceOffset],
+    [chordChart.annotations, voicesEnabled, liveSong?.lyrics, pageLeadSlide?.slideKind, pageLeadSlide?.text, leadPageContext.sourceOffset],
   );
   const pageNextSlideUsesCurrentSong = Boolean(
     pageNextSlide
@@ -768,10 +770,10 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
       liveSong?.lyrics ?? "",
       pageNextSlide?.text ?? "",
       pageNextSlide?.slideKind,
-      chordChart.annotations,
+      playbackChordAnnotations(chordChart.annotations, voicesEnabled),
       nextPageContext.sourceOffset,
     ),
-    [chordChart.annotations, liveSong?.lyrics, pageNextSlide?.slideKind, pageNextSlide?.text, nextPageContext.sourceOffset],
+    [chordChart.annotations, voicesEnabled, liveSong?.lyrics, pageNextSlide?.slideKind, pageNextSlide?.text, nextPageContext.sourceOffset],
   );
 
   useEffect(() => {
@@ -1558,6 +1560,7 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
         </CompactControlMenu>
         {canUseMusic || canControlAudio ? <LyricMusicControls
           active={keyboardActive}
+          onVoicesChange={setVoicesEnabled}
           vocal={liveSong?.harmony ? { songId: liveSong.id, revision: liveSong.harmony.revision, load: harmony.load, settings: harmony.settings, songKey: harmonySongKey(chordChart) ?? currentAbsoluteKey, transpose: harmonySongKey(chordChart) && currentAbsoluteKey ? semitoneDistance(harmonySongKey(chordChart)!, currentAbsoluteKey) : 0, request: vocalRequest, onOpen: () => setHarmonyOpen(true) } : undefined}
           rootChord={baseAbsoluteKey}
           onRestoreKeyboardCapture={restoreKeyboardCapture}
@@ -1776,7 +1779,7 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
                     liveSong?.lyrics ?? "",
                     part,
                     "content",
-                    chordChart.annotations,
+                    playbackChordAnnotations(chordChart.annotations, voicesEnabled),
                     block.partLineOffsets[partIndex],
                   );
                   return (

@@ -1,6 +1,6 @@
 import { Footprints, Guitar, Music2, Play, Square, Timer, Volume2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { transposeChordSymbol, type ChordAnnotation } from '../chordSheet';
+import { playbackChordAnnotations, transposeChordSymbol, type ChordAnnotation } from '../chordSheet';
 import { performanceBarLength, buildPracticePerformance, PracticeAudioPlayer, PracticeSilentPlayer, MIDI_PPQ, type PracticeBar } from '../musicPractice';
 import { liveJumpStart, lyricPageStart, timelineWithEntry, lyricCursorAt, lyricPlaybackBars, timedPracticeBars, type LyricBar, type LyricCursor } from '../lyricTiming';
 import { worshipSequenceBlocks } from '../worshipText';
@@ -19,8 +19,8 @@ type StartPosition = { occurrence: number; lineStart: number; lineEnd: number };
 
 export interface MusicTimingProgress { loop?: boolean; barDurationsMs?: number[]; startIndex: number; position: number; barDurationMs: number; totalBars: number; introBars?: number; introChord?: string; introCountIn?: boolean; firstBarStop?: number }
 
-export function LyricMusicControls({ rhythm, lyrics, sequence, annotations, bars, transpose = 0, onCursor, onStarted, canPractice = true, backing, startAt, onTiming, jumpRevision = 0, onJumpPending, onJumpCommitted, onManualReseat, onPedalNavigate, onSaveIntroBars, onRestoreKeyboardCapture, rootChord, sharedReseat, stopRevision = 0, vocal, active = true }: {
-  vocal?: VocalPlayback; active?: boolean;
+export function LyricMusicControls({ rhythm, lyrics, sequence, annotations, bars, transpose = 0, onCursor, onStarted, canPractice = true, backing, startAt, onTiming, jumpRevision = 0, onJumpPending, onJumpCommitted, onManualReseat, onPedalNavigate, onSaveIntroBars, onRestoreKeyboardCapture, rootChord, sharedReseat, stopRevision = 0, vocal, active = true, onVoicesChange }: {
+  vocal?: VocalPlayback; active?: boolean; onVoicesChange?: (voices: boolean) => void;
   rootChord?: string;
   onRestoreKeyboardCapture?: () => void;
   sharedReseat?: ScheduledOwnerReseat | null;
@@ -38,6 +38,7 @@ export function LyricMusicControls({ rhythm, lyrics, sequence, annotations, bars
 }) {
   const [mix, setMix] = useState<PlayMode>({ click: true, guitar: true, voices: false });
   const playbackMix = { click: Boolean(rhythm) && mix.click, guitar: Boolean(rhythm) && mix.guitar, voices: Boolean(vocal) && mix.voices };
+  useEffect(() => { onVoicesChange?.(playbackMix.voices); }, [playbackMix.voices, onVoicesChange]);
   const [savingIntro, setSavingIntro] = useState(false);
   const [pedalEnabled, setPedalEnabled] = useState(false);
   const [armedMode, setArmedMode] = useState<PlayMode | null>(null);
@@ -177,7 +178,7 @@ export function LyricMusicControls({ rhythm, lyrics, sequence, annotations, bars
         const previous = changes[changes.length - 1]?.chord;
         const initialChord = mode.guitar && previous ? transposeChordSymbol(previous, oldBars.transpose - transpose) : "";
         const endBar = vocalMode(mode) && vocalRef.current?.settings.loop ? vocalRef.current.settings.loopEnd ?? jumpTimeline.length : jumpTimeline.length;
-        const practiceBars = timedPracticeBars(lyrics, jumpTimeline.slice(index, endBar), annotations, rhythm.numerator, initialChord);
+        const practiceBars = timedPracticeBars(lyrics, jumpTimeline.slice(index, endBar), playbackChordAnnotations(annotations, mode.voices), rhythm.numerator, initialChord);
         let music = buildPracticePerformance(rhythm, { mode: "song", countIn: false, metronome: mode.click, metronomeDuringRests: true, chords: mode.guitar, finish: mode.guitar && !(vocalMode(mode) && vocalRef.current?.settings.loop), transpose, bars: practiceBars });
         if (vocalMode(mode) && vocalRef.current && vocalArrangement.current) {
           const all = timedPracticeBars(lyrics, timeline, annotations, rhythm.numerator);
@@ -227,7 +228,7 @@ export function LyricMusicControls({ rhythm, lyrics, sequence, annotations, bars
       const meter = rhythm ?? { numerator: 4, denominator: 4 as const, bpm: arrangement?.source_bpm ?? 120, patterns: [], notes: "", intro_bars: 0 };
       const guided = timeline.length > 0;
       if (!guided && !arrangement) throw new Error('Place bar boundaries in the chord editor to follow the lyrics.');
-      const allBars = guided ? timedPracticeBars(lyrics, timeline, annotations, meter.numerator) : vocalPracticeBars(arrangement!, meter);
+      const allBars = guided ? timedPracticeBars(lyrics, timeline, playbackChordAnnotations(annotations, mode.voices), meter.numerator) : vocalPracticeBars(arrangement!, meter);
       const settings = vocalMode(mode) ? vocalRef.current?.settings : undefined;
       const startIndex = settings?.loop ? Math.max(0, settings.loopStart - 1) : guided && destination ? lyricPageStart(timeline, destination).index : 0;
       const endIndex = settings?.loop ? Math.min(allBars.length, settings.loopEnd ?? allBars.length) : allBars.length;
@@ -236,7 +237,7 @@ export function LyricMusicControls({ rhythm, lyrics, sequence, annotations, bars
         const missing = worshipSequenceBlocks(lyrics, sequence).find((_block, occurrence) => occurrence >= (destination?.occurrence ?? 0) && !timeline.some(bar => bar.occurrence === occurrence || bar.stopOccurrences?.includes(occurrence)));
         if (missing) throw new Error(`Place bar boundaries for ${missing.label} before following the whole song.`);
       }
-      const practiceBars = guided ? timedPracticeBars(lyrics, timeline.slice(startIndex, endIndex), annotations, meter.numerator) : allBars.slice(startIndex, endIndex);
+      const practiceBars = guided ? timedPracticeBars(lyrics, timeline.slice(startIndex, endIndex), playbackChordAnnotations(annotations, mode.voices), meter.numerator) : allBars.slice(startIndex, endIndex);
       const introBars = meter.intro_bars ?? 2;
       const openingChord = allBars.flatMap(bar => bar.chords).find(change => change.chord)?.chord || rootChord || '';
       const performanceBars: PracticeBar[] = [

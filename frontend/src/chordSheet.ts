@@ -11,6 +11,7 @@ export interface ChordAnnotation {
   lineIndex: number;
   anchorIndex: number;
   chord: string;
+  voiceChord?: string;
   beat?: number;
 }
 
@@ -392,6 +393,7 @@ export function transposeChordAnnotations(
 
   return annotations.map((annotation) => ({
     ...annotation,
+    ...(annotation.voiceChord ? { voiceChord: transposeChordSymbol(annotation.voiceChord, semitones, { detailMode: "advanced", preferFlats: options.preferFlats }) } : {}),
     chord: transposeChordSymbol(annotation.chord, semitones, {
       detailMode: "advanced",
       preferFlats: options.preferFlats,
@@ -435,6 +437,7 @@ export function parseChordChart(raw: string | null, lyrics: string | null = null
                 ...position,
                 anchorIndex,
                 chord,
+                ...(typeof annotation.voiceChord === "string" && annotation.voiceChord.trim() ? { voiceChord: annotation.voiceChord.trim() } : {}),
                 ...(typeof annotation.beat === "number" && Number.isFinite(annotation.beat) && annotation.beat >= 1 ? { beat: annotation.beat } : {}),
               };
             })
@@ -527,7 +530,7 @@ export function serializeChordChart(document: ChordChartDocument, legacyText: st
 
 export function upsertChordAnnotation(
   document: ChordChartDocument,
-  input: { chord: string; id?: string | null; section: string | null; lineIndex: number; anchorIndex: number; beat?: number },
+  input: { chord: string; voiceChord?: string; id?: string | null; section: string | null; lineIndex: number; anchorIndex: number; beat?: number },
 ) {
   const next: ChordAnnotation = {
     id: input.id || makeId(input.section, input.lineIndex, input.anchorIndex, input.chord),
@@ -535,6 +538,7 @@ export function upsertChordAnnotation(
     lineIndex: input.lineIndex,
     anchorIndex: input.anchorIndex,
     chord: input.chord.trim(),
+    ...(input.voiceChord?.trim() ? { voiceChord: input.voiceChord.trim() } : {}),
     beat: input.beat,
   };
 
@@ -599,4 +603,9 @@ export function annotationLabel(annotation: ChordAnnotation, lyrics: string | nu
     return "line end";
   }
   return `char ${clippedIndex + 1}`;
+}
+
+/** Keep positions and timing identical while choosing the backing harmony. */
+export function playbackChordAnnotations(annotations: ChordAnnotation[], voices: boolean): ChordAnnotation[] {
+  return voices ? annotations.map(annotation => annotation.voiceChord ? { ...annotation, chord: annotation.voiceChord } : annotation) : annotations;
 }

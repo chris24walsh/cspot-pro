@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  playbackChordAnnotations,
   cappedCapoForKeys,
   chordPositionForLine,
   clearChordAnnotations,
@@ -150,5 +151,18 @@ describe("wrapChordEditorLine", () => {
     expect(segments.map(({ start, end }) => line.slice(start, end)).join("")).toBe(line);
     expect(segments[0]).toEqual({ start: 0, end: 14 });
     expect(segments[segments.length - 1]?.end).toBe(line.length);
+  });
+});
+
+describe('voice backing alternatives', () => {
+  it('round-trips alternatives and transposes both progressions together', () => {
+    const chart = { ...createEmptyChordChart(), absoluteKey: 'C', annotations: [{ id: 'one', section: 'V1', lineIndex: 0, anchorIndex: 0, chord: 'Am', voiceChord: 'F', beat: 2 }] };
+    const saved = parseChordChart(serializeChordChart(chart)).document;
+    expect(saved.annotations[0]).toMatchObject({ chord: 'Am', voiceChord: 'F', beat: 2 });
+    expect(playbackChordAnnotations(saved.annotations, true)[0].chord).toBe('F');
+    expect(playbackChordAnnotations(saved.annotations, false)[0].chord).toBe('Am');
+    expect(saved.annotations[0].chord).toBe('Am');
+    const shifted = setChordChartAbsoluteKey(saved, 'D', { transposeChords: true });
+    expect(shifted.annotations[0]).toMatchObject({ chord: 'Bm', voiceChord: 'G', beat: 2 });
   });
 });

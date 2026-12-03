@@ -503,13 +503,14 @@ it('runs vocal parts on the song clock and updates the mix without restarting', 
 it.each(['Guitar + voices', 'All sources'])('combines sources on one bar clock (%s)', async source => {
   const container = document.createElement('div'), root = createRoot(container);
   const lyrics = '[V1]\nSing now';
-  const annotations = [{ id: 'c', section: 'V1', lineIndex: 0, anchorIndex: 0, chord: 'C' }];
+  const annotations = [{ id: 'c', section: 'V1', lineIndex: 0, anchorIndex: 0, chord: 'C', voiceChord: 'F' }];
   const rhythm: SongRhythm = { numerator: 4, denominator: 4, bpm: 100, notes: '', intro_bars: 0, patterns: [], markers: [{ id: 'bar', section: 'V1', lineIndex: 0, anchorIndex: 0 }] };
   const load = vi.fn(async () => ({ title: 'Carol', duration: 2, source_bpm: 120, parts: [{ name: 'Alto', notes: [{ midi: 60, time: 0, duration: 2, beat: 0, duration_beats: 4, velocity: 0.8 }] }] }));
   try {
     await act(async () => root.render(<LyricMusicControls rhythm={rhythm} lyrics={lyrics} sequence="V1" annotations={annotations} bars={lyricBarLayout(lyrics, rhythm, annotations)} onCursor={() => {}} vocal={{ songId: 'song', revision: 'r1', load, songKey: null, transpose: 0, settings: { selected: 0, mix: 'all', volumes: [], loop: false, loopStart: 1 } }} />));
     await play(container, source);
     const music = audio.play.mock.calls[0][0] as PracticePerformance;
+    expect(music.bars[0].chords[0].chord).toBe('F');
     expect(audio.play).toHaveBeenCalledOnce();
     expect(music.notes.some(note => note.vocalPart === 0)).toBe(true);
     expect(music.notes.some(note => note.channel === 0 && note.vocalPart === undefined)).toBe(true);

@@ -14610,3 +14610,6 @@ button.musician-page {
   .sermon-recording-player.editing-visuals > .recording-transport { grid-row: 3; }
   .sermon-recording-player.editing-visuals > .recording-visual-editor { grid-column: 1; grid-row: 4; }
 }
+
+.chord-voice-alternative { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px; font-size: 11px; }
+.musician-slot-editor:has(.chord-voice-alternative) { flex-wrap: wrap; gap: 2px; max-width: min(80vw, 360px); }

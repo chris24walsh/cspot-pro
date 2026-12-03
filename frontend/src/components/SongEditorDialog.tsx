@@ -327,6 +327,7 @@ export function SongEditorDialog({
   const [selectedAnchorIndex, setSelectedAnchorIndex] = useState(0);
   const [editingAnnotationId, setEditingAnnotationId] = useState<string | null>(null);
   const [inlineChordEditorOpen, setInlineChordEditorOpen] = useState(false);
+  const [voiceChordInput, setVoiceChordInput] = useState("");
   const [chordInput, setChordInput] = useState("");
   const [editingBarId, setEditingBarId] = useState<string | null>(null);
   const [chordBeat, setChordBeat] = useState<number | undefined>();
@@ -467,6 +468,7 @@ export function SongEditorDialog({
       setMessage("Set the song key before adding chords.");
       return;
     }
+    setVoiceChordInput(annotation?.voiceChord ? editableChordValue({ ...annotation, chord: annotation.voiceChord }) : "");
     setChordBeat(annotation?.beat);
     setSelectedLineIndex(lineIndex);
     setSelectedAnchorIndex(anchorIndex);
@@ -490,8 +492,11 @@ export function SongEditorDialog({
     if (!position) throw new Error("Choose a lyric line first.");
     const validation = validateChordSymbol(chordInput);
     if (validation.error) throw new Error(validation.error);
+    const alternative = voiceChordInput.trim() ? validateChordSymbol(voiceChordInput) : null;
+    if (alternative?.error) throw new Error(`With voices: ${alternative.error}`);
+    const voiceChord = alternative ? transposeChordSymbol(alternative.normalized, displayMode === "capo" ? chordChart.capo : 0) : undefined;
     const chord = transposeChordSymbol(validation.normalized, displayMode === "capo" ? chordChart.capo : 0);
-    const draft = upsertChordAnnotation(chordChart, { ...position, anchorIndex: selectedAnchorIndex, id: editingAnnotationId, chord, beat: chordBeat });
+    const draft = upsertChordAnnotation(chordChart, { ...position, anchorIndex: selectedAnchorIndex, id: editingAnnotationId, chord, voiceChord, beat: chordBeat });
     const bars = lyricPlaybackBars(chordLyrics, null, lyricBarLayout(chordLyrics, form.rhythm, draft.annotations));
     const bar = bars.find(bar => bar.stops.some(stop => stop.lineIndex === selectedLineIndex && stop.anchorIndex === selectedAnchorIndex));
     if (bar) {
@@ -539,6 +544,7 @@ export function SongEditorDialog({
     setChordChart((current) =>
       upsertChordAnnotation(current, {
         chord: storedChord,
+        voiceChord: voiceChordInput.trim() ? transposeChordSymbol(validateChordSymbol(voiceChordInput).normalized, displayMode === "capo" ? chordChart.capo : 0) : undefined,
         id: editingAnnotationId,
         ...position,
         anchorIndex: selectedAnchorIndex,
@@ -694,6 +700,7 @@ export function SongEditorDialog({
             ...position,
             anchorIndex: annotation.anchorIndex,
             chord: annotation.chord,
+            voiceChord: annotation.voiceChord,
             beat: annotation.beat,
           }];
         }),
@@ -1056,6 +1063,8 @@ export function SongEditorDialog({
                           return (
                             <span className="musician-slot-editor" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) saveOrCloseInlineEditor(); }} key={`editor-${lineIndex}-${slotIndex}`} style={{ gridColumn, gridRow: 1 }}>
                               <input
+                                aria-label="Usual backing chord"
+                                title="Used without voices, and whenever no With voices alternative is set"
                                 autoFocus
                                 disabled={!canEdit}
                                 onChange={(event) => { setChordInput(normalizeChordInput(event.target.value)); previewPlayer.current?.stop(); setPreviewingBar(false); }}
@@ -1078,6 +1087,7 @@ export function SongEditorDialog({
                                 size={Math.min(8, Math.max(2, chordInput.length || 2))}
                                 value={chordInput}
                               />
+                              <label className="chord-voice-alternative">With voices <input aria-label="Alternative chord with voices" disabled={!canEdit} value={voiceChordInput} placeholder="Same chord" size={6} maxLength={24} onChange={event => { setVoiceChordInput(normalizeChordInput(event.target.value)); previewPlayer.current?.stop(); setPreviewingBar(false); }} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); saveOrCloseInlineEditor(); } if (event.key === "Escape") cancelInlineChordEdit(); }} title="Optional backing chord when Voices is on; blank uses the usual chord" /></label>
                               {showTimingControls ? <>
                               <label className="chord-beat-control">Play on
                                 <select aria-label="Chord playback beat" value={chordBeat ?? ""} disabled={!canEdit || !timingBars.length} onChange={event => { setChordBeat(event.target.value ? Number(event.target.value) : undefined); previewPlayer.current?.stop(); setPreviewingBar(false); }}>
