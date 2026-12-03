@@ -1079,3 +1079,15 @@ independent stream adjustments survive scenes until Resync. The offset is applie
 once at channel sends, remains fixed during individual adjustments and is preserved
 by scene changes. Desk stream mute retains intended levels without releasing its
 gate. See [audio scenes](docs/xr18-audio-scenes.md) for control semantics and hardware limits.
+
+## Harmony practice
+
+Harmony opens a MIDI (.mid/.midi) or uncompressed MusicXML (.musicxml/.xml)
+arrangement for individual practice. Choose Solo, mix the part volumes, adjust
+speed, and set a start and end time to loop a passage. Export each vocal line as
+a separate part or MIDI track for independent controls. Playback uses a simple
+synthesised tone, not recorded voices. Files are loaded for the current browser
+session and are not saved to the shared song library. Compressed MusicXML and
+scores with multiple voices combined into one part are not split automatically.
+MusicXML is converted server-side with music21; browser playback uses @tonejs/midi
+and Tone.js. Conversion may interpret notation differently from the source editor.

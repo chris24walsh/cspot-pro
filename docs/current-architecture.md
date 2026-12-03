@@ -1900,3 +1900,11 @@ gate. See [audio scenes](xr18-audio-scenes.md) for control semantics and hardwar
 ### Presentation lock recovery (2026-11-22)
 
 Presentation polling must finish row-lock transactions before FastAPI response validation. No-op cleanup/auto-advance paths now commit and exception paths roll back; stale live/output updates explicitly release their locks. Otherwise waiting row locks and pool acquisition can fill the request workers while the lock holder waits for response validation. Regression tests cover no-op transaction completion and rollback; 71 presentation/countdown/audio-scene tests passed. A targeted cancellation drained the production incident without API or audio restart. This source fix requires an API deployment. Do not restart the API during a live service without accounting for its deliberate mixer startup-mute behavior.
+
+## Harmony practice
+
+The Harmony workspace loads MIDI into the browser with @tonejs/midi and schedules
+Tone.js synthesis locally. A permission-checked music endpoint converts bounded,
+uncompressed MusicXML uploads to MIDI with music21. Arrangements are ephemeral;
+there is no shared arrangement store or schema migration. Notation parts should
+be separated in the source score for independent mixing.
