@@ -47,6 +47,9 @@ async def lifespan(_app: FastAPI):
         from app.modules.broadcast.contributions import cleanup_contributions
 
         def maintain():
+            from app.modules.music.harmony_imports import recognition_jobs
+
+            recognition_jobs.cleanup()
             with SessionLocal() as session:
                 cleanup_contributions(session)
 
@@ -69,6 +72,8 @@ async def lifespan(_app: FastAPI):
         except asyncio.CancelledError:
             pass
         await automation.stop()
+        from app.modules.music.harmony_imports import recognition_jobs
+        await asyncio.to_thread(recognition_jobs.shutdown)
         from app.modules.broadcast.ptz import stop_cruises
         stop_cruises()
         from app.modules.mixer.engine import engine as mixer_engine
@@ -89,7 +94,7 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
-        expose_headers=["X-Preview-Start", "X-Preview-End", "Server-Timing"],
+        expose_headers=["X-Preview-Start", "X-Preview-End", "Server-Timing", "X-Harmony-Warnings"],
     )
 
     @app.middleware("http")

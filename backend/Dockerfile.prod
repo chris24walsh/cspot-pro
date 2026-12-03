@@ -17,6 +17,10 @@ RUN apt-get update \
         poppler-utils \
     && rm -rf /var/lib/apt/lists/*
 
+COPY backend/install-audiveris.sh /tmp/install-audiveris.sh
+RUN sh /tmp/install-audiveris.sh && rm /tmp/install-audiveris.sh
+ENV TESSDATA_PREFIX=/opt/audiveris/tessdata
+
 COPY backend/pyproject.toml ./pyproject.toml
 COPY backend/alembic.ini ./alembic.ini
 COPY backend/app ./app

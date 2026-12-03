@@ -1082,12 +1082,30 @@ gate. See [audio scenes](docs/xr18-audio-scenes.md) for control semantics and ha
 
 ## Harmony practice
 
-Harmony opens a MIDI (.mid/.midi) or uncompressed MusicXML (.musicxml/.xml)
-arrangement for individual practice. Choose Solo, mix the part volumes, adjust
-speed, and set a start and end time to loop a passage. Export each vocal line as
-a separate part or MIDI track for independent controls. Playback uses a simple
-synthesised tone, not recorded voices. Files are loaded for the current browser
-session and are not saved to the shared song library. Compressed MusicXML and
-scores with multiple voices combined into one part are not split automatically.
-MusicXML is converted server-side with music21; browser playback uses @tonejs/midi
-and Tone.js. Conversion may interpret notation differently from the source editor.
+Harmony opens MIDI (.mid/.midi), uncompressed MusicXML (.musicxml/.xml), or
+recognises printed scores from PDF, JPEG, PNG and WebP files. Upload up to eight
+PDF pages or one image (12 MB maximum; photos up to 20 megapixels). Use clear,
+straight-on scans. Recognition runs privately on the CSpot server with progress
+and cancellation, followed by a review step with the original pages, editable
+part names, individual audition and MusicXML/MIDI downloads. Correct notation
+errors in a score editor using the MusicXML download, then re-import it.
+
+“Separate detected voices sharing a staff” extracts MusicXML voices into
+independent practice tracks, useful for SATB on two staves. Recognition can
+assign voices incorrectly, so check each line before practising. Turn this option
+off before importing to retain the source part grouping. MIDI tracks are used
+as provided. Compressed MusicXML is not currently accepted.
+
+Choose Solo, Highlight, mix part volumes, adjust speed, and loop a time range.
+Playback uses synthesised tones. Practice arrangements and part-name edits last
+for the browser session; they are not saved to the shared song library. Uploaded
+scores, original-page previews and downloads expire 30 minutes after processing,
+or are removed when replaced/cancelled or the Harmony workspace is unmounted.
+
+Browser playback uses @tonejs/midi and Tone.js; music21 handles MusicXML and
+Audiveris 5.11.0 recognises scans. API Docker images install the checksum-pinned
+official Audiveris amd64 package, its bundled JVM and English OCR data. Other
+architectures need an available Audiveris installation configured through
+`HARMONY_AUDIVERIS_BIN` (default `/opt/audiveris/bin/Audiveris`) and suitable
+`TESSDATA_PREFIX`. Otherwise MIDI/MusicXML still work and scan imports report
+that recognition is unavailable. See [recognition operations](docs/harmony-practice.md).

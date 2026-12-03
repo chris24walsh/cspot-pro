@@ -47,6 +47,7 @@ class Settings(BaseSettings):
     smtp_from_name: str | None = None
     smtp_use_starttls: bool = True
     smtp_use_ssl: bool = False
+    harmony_audiveris_bin: str = "/opt/audiveris/bin/Audiveris"
 
     @cached_property
     def cors_origins(self) -> list[str]:

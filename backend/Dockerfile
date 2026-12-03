@@ -17,6 +17,10 @@ RUN apt-get update \
         poppler-utils \
     && rm -rf /var/lib/apt/lists/*
 
+COPY install-audiveris.sh /tmp/install-audiveris.sh
+RUN sh /tmp/install-audiveris.sh && rm /tmp/install-audiveris.sh
+ENV TESSDATA_PREFIX=/opt/audiveris/tessdata
+
 COPY pyproject.toml ./
 COPY app ./app
 RUN pip install --no-cache-dir --upgrade pip \

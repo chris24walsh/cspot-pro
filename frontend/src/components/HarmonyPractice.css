@@ -9,3 +9,28 @@
 .harmony-part strong { min-width: 8rem; flex: 1; }
 .harmony-part label, .harmony-transport label { display: flex; align-items: center; gap: .4rem; }
 .harmony-part input[type=range] { width: min(32vw, 220px); }
+.harmony-import { border-bottom: 1px solid #8885; padding-bottom: .6rem; }
+.harmony-hint { font-size: .85rem; opacity: .8; }
+.harmony-split { display: flex; align-items: center; gap: .4rem; }
+.harmony-import-progress, .harmony-source-actions { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; margin: .6rem 0; }
+.harmony-import button, .harmony-source-actions a { display: inline-flex; align-items: center; gap: .35rem; }
+.harmony-review-notice { border-left: 3px solid #718a42; padding: .6rem .8rem; margin: .75rem 0; background: #718a4210; }
+.harmony-source-review details { padding: .6rem 0; border-bottom: 1px solid #8884; }
+.harmony-source-review summary { cursor: pointer; font-weight: 600; }
+.harmony-score-page { max-height: 60vh; overflow: auto; background: white; border: 1px solid #8884; }
+.harmony-score-page img { width: 100%; height: auto; display: block; }
+.harmony-part-name { display: flex; flex-direction: column; font-size: .75rem; min-width: 7rem; flex: 1; }
+.harmony-part-name input { width: 100%; min-width: 7rem; font-size: 1rem; }
+@media (max-width: 600px) {
+  .harmony-practice { padding: .6rem; }
+  .harmony-part { gap: .4rem; }
+  .harmony-part-name { flex-basis: calc(100% - 1rem); }
+  .harmony-part input[type=range] { width: min(45vw, 220px); }
+  .harmony-upload input { width: 100%; }
+}
+@media (min-width: 1000px) {
+  .harmony-practice:has(.is-reviewing) { max-width: 1120px; }
+  .harmony-arrangement.is-reviewing { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; }
+  .harmony-arrangement.is-reviewing .harmony-player { min-width: 0; }
+  .harmony-arrangement.is-reviewing .harmony-part input[type=range] { width: 140px; }
+}

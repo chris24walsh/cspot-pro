@@ -1903,8 +1903,19 @@ Presentation polling must finish row-lock transactions before FastAPI response v
 
 ## Harmony practice
 
-The Harmony workspace loads MIDI into the browser with @tonejs/midi and schedules
-Tone.js synthesis locally. A permission-checked music endpoint converts bounded,
-uncompressed MusicXML uploads to MIDI with music21. Arrangements are ephemeral;
-there is no shared arrangement store or schema migration. Notation parts should
-be separated in the source score for independent mixing.
+The lazy-loaded Harmony workspace parses MIDI with @tonejs/midi and schedules
+Tone.js synthesis locally. Permission-checked music endpoints convert MusicXML
+with music21 and run PDF/image recognition with Audiveris. An in-process registry
+owns short-lived import jobs; each job belongs to its uploading user. Only one
+recognition runs at a time, outside API workers in cancellable subprocess groups.
+The current deployment uses a single API process; job storage is intentionally
+not a distributed queue. A multi-worker deployment must move job coordination
+and artifact ownership into shared storage before enabling scan imports.
+
+The review UI retrieves original page images and MusicXML/MIDI downloads through
+owner-checked endpoints. A 30-minute expiry is enforced by periodic maintenance
+and request-time checks; abandoned directories from hard restarts also expire.
+No database migration or shared arrangement store is introduced. Detected
+MusicXML voices can be separated into tracks with music21, keeping voice IDs and
+tempo changes. Recognition still requires musical review and corrections in an
+external notation editor. See [operational limits](harmony-practice.md).
