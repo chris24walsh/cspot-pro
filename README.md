@@ -1080,32 +1080,35 @@ once at channel sends, remains fixed during individual adjustments and is preser
 by scene changes. Desk stream mute retains intended levels without releasing its
 gate. See [audio scenes](docs/xr18-audio-scenes.md) for control semantics and hardware limits.
 
-## Harmony practice
+## Vocal parts in Worship
 
-Harmony opens MIDI (.mid/.midi), uncompressed MusicXML (.musicxml/.xml), or
-recognises printed scores from PDF, JPEG, PNG and WebP files. Upload up to eight
-PDF pages or one image (12 MB maximum; photos up to 20 megapixels). Use clear,
-straight-on scans. Recognition runs privately on the CSpot server with progress
-and cancellation, followed by a review step with the original pages, editable
-part names, individual audition and MusicXML/MIDI downloads. Correct notation
-errors in a score editor using the MusicXML download, then re-import it.
+Open a song's editor → Harmony to upload MIDI, uncompressed MusicXML, PDF,
+JPEG, PNG or WebP. Review recognised scores, name the vocal parts, set the source
+score key if needed, and use the normal song Save. The arrangement, source file
+and available MusicXML/page previews are saved with the song for the whole team.
+The former standalone Harmony navigation entry is now part of Worship.
 
-“Separate detected voices sharing a staff” extracts MusicXML voices into
-independent practice tracks, useful for SATB on two staves. Recognition can
-assign voices incorrectly, so check each line before practising. Turn this option
-off before importing to retain the source part grouping. MIDI tracks are used
-as provided. Compressed MusicXML is not currently accepted.
+In Worship Live, switch on Parts for a song with an arrangement. Select a vocal
+line and choose Full arrangement, Only this part, Highlight this part, or Custom
+mix. Expand Volumes, tempo and loop for individual levels, speed, a loop range,
+and transposition controls. Playback is local to the musician's device. Starting
+vocal playback stops other local practice playback; changing songs, hiding the
+workspace or closing Parts stops the vocal player.
 
-Choose Solo, Highlight, mix part volumes, adjust speed, and loop a time range.
-Playback uses synthesised tones. Practice arrangements and part-name edits last
-for the browser session; they are not saved to the shared song library. Uploaded
-scores, original-page previews and downloads expire 30 minutes after processing,
-or are removed when replaced/cancelled or the Harmony workspace is unmounted.
+The uploaded score's key is detected from MIDI key signatures when available,
+otherwise it initially uses the song's saved sounding key. Correct Score key in
+the Harmony editor if the source differs. By default playback follows the saved
+song key and the current Worship Live key/capo setup, with capo counted once.
+Follow song key can be switched off and Extra transpose provides ±24 semitones.
+The editor saves defaults; Worship Live adjustments are local to that player.
+Key changes stop playback so the next start uses the new pitches. Original notes
+and source files are preserved. Unkeyed uploads use the live song transposition
+and the manual offset until a source key is supplied.
 
-Browser playback uses @tonejs/midi and Tone.js; music21 handles MusicXML and
-Audiveris 5.11.0 recognises scans. API Docker images install the checksum-pinned
-official Audiveris amd64 package, its bundled JVM and English OCR data. Other
-architectures need an available Audiveris installation configured through
-`HARMONY_AUDIVERIS_BIN` (default `/opt/audiveris/bin/Audiveris`) and suitable
-`TESSDATA_PREFIX`. Otherwise MIDI/MusicXML still work and scan imports report
-that recognition is unavailable. See [recognition operations](docs/harmony-practice.md).
+Recognition accepts up to eight PDF pages or one image (12 MB, photos up to
+20 megapixels). Check recognised voices before saving; correct notation errors
+in an external score editor using the MusicXML download. Unsaved imports expire
+after 30 minutes. Saved source files and arrangements persist with the song.
+Migration `0081_song_harmony` adds summary and deferred note-data columns, so the
+song library does not download all MIDI notes. Back up the database together with
+`storage/uploads/harmony`. See [recognition operations](docs/harmony-practice.md).

@@ -142,6 +142,7 @@ def test_photo_rotation_and_transparency_are_normalised(tmp_path):
     data = io.BytesIO()
     original.save(data, "PNG")
     assert prepare_source(data.getvalue(), ".png", tmp_path) == 1
+    assert (tmp_path / "original.png").read_bytes() == data.getvalue()
     with Image.open(tmp_path / "source.png") as normalised:
         assert normalised.mode == "RGB"
         assert normalised.getpixel((0, 0)) == (255, 255, 255)

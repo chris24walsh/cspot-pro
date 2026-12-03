@@ -1901,21 +1901,33 @@ gate. See [audio scenes](xr18-audio-scenes.md) for control semantics and hardwar
 
 Presentation polling must finish row-lock transactions before FastAPI response validation. No-op cleanup/auto-advance paths now commit and exception paths roll back; stale live/output updates explicitly release their locks. Otherwise waiting row locks and pool acquisition can fill the request workers while the lock holder waits for response validation. Regression tests cover no-op transaction completion and rollback; 71 presentation/countdown/audio-scene tests passed. A targeted cancellation drained the production incident without API or audio restart. This source fix requires an API deployment. Do not restart the API during a live service without accounting for its deliberate mixer startup-mute behavior.
 
-## Harmony practice
+## Vocal arrangements in Worship
 
-The lazy-loaded Harmony workspace parses MIDI with @tonejs/midi and schedules
-Tone.js synthesis locally. Permission-checked music endpoints convert MusicXML
-with music21 and run PDF/image recognition with Audiveris. An in-process registry
-owns short-lived import jobs; each job belongs to its uploading user. Only one
-recognition runs at a time, outside API workers in cancellable subprocess groups.
-The current deployment uses a single API process; job storage is intentionally
-not a distributed queue. A multi-worker deployment must move job coordination
-and artifact ownership into shared storage before enabling scan imports.
+Song editing provides a lazy-loaded Harmony tab. Imported MIDI/MusicXML and OMR
+results become a validated arrangement saved atomically through SongCreate or
+SongUpdate. The `songs.harmony_summary` JSON column carries revision, duration,
+part names and source metadata. `songs.harmony_data` is deferred by SQLAlchemy;
+its full notes and saved playback defaults are fetched only by the harmony
+endpoint when editing/playing parts. Migration 0081 adds these nullable columns.
 
-The review UI retrieves original page images and MusicXML/MIDI downloads through
-owner-checked endpoints. A 30-minute expiry is enforced by periodic maintenance
-and request-time checks; abandoned directories from hard restarts also expire.
-No database migration or shared arrangement store is introduced. Detected
-MusicXML voices can be separated into tracks with music21, keeping voice IDs and
-tempo changes. Recognition still requires musical review and corrections in an
-external notation editor. See [operational limits](harmony-practice.md).
+Existing owner-scoped recognition jobs also stage MIDI/XML source files. During
+song Save, the music module copies the ready source and available score previews
+and MusicXML into immutable `storage/uploads/harmony/<UUID>` directories. A
+failed database commit removes newly copied files. Unsaved staging expires after
+30 minutes; saved files are accessed through song permission checks and do not
+expire. Replaced source versions remain for recovery. Harmony changes are logged
+but currently cannot be undone through service history. Regular edits preserve
+arrangements unless `harmony_arrangement` is explicitly supplied or cleared.
+
+Worship Live's Parts switch loads the selected song's arrangement on demand.
+A shared HarmonyPlayer provides part/mix choice, relative volumes, speed, looping,
+source-key alignment and a configurable transpose offset. Base key, current live
+sounding key and capo are combined once. Key changes stop the player; a restart
+uses the new pitch shift. Source notes stay unchanged. Local audio ownership
+coordinates vocal and chord practice players without publishing a vocal clock to
+service/shared timing. Source-key/default settings are saved in the editor;
+live overrides remain local. See [recognition operations](harmony-practice.md).
+
+Audiveris recognition still runs in bounded cancellable subprocesses with one
+job at a time. Its in-memory registry assumes the current single API process;
+a multi-worker deployment must introduce shared job coordination first.

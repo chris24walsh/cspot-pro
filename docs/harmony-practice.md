@@ -1,21 +1,61 @@
-# Harmony score recognition
+# Vocal arrangements and score recognition
 
-Open Harmony, choose a PDF or score photo, wait for recognition, then audition
-and name the detected lines while comparing the original pages. Use arrangement
-accepts the review and keeps the existing volume, tempo and loop controls.
-Highlight sets the chosen line to 100% and the other lines to 25%; Solo silences
-the other lines. Names are session edits. Downloads retain the recognition output.
+In Worship, open a song's editor → Harmony. Import MIDI/MusicXML or a score PDF
+or photo, review the detected parts and name them, then Save the song. The
+Harmony tab stays mounted across editor tabs so its staged source survives until
+Save copies it into permanent storage. The former standalone Harmony page is
+removed. Read-only song viewers can audition saved parts; only song editors can
+upload or change arrangements. Existing song create/edit permissions apply.
 
-For corrections, download MusicXML and open it in a notation editor, correct the
-notes/voices, export uncompressed MusicXML and import that file into Harmony.
-CSpot does not include a notation editor. The original source is preserved as a
-private preview rather than replaced by a reconstructed notation rendering.
-The recognition engine is [Audiveris](https://github.com/Audiveris/audiveris),
+Worship Live offers Parts only when the selected song has a saved arrangement.
+The player loads notes on demand and provides a part selector with full, solo,
+highlighted (selected 100%, others 25%) or custom mixes. Speed, loop boundaries,
+volumes and transposition settings are expandable. Local practice audio players
+have one owner; starting vocals stops local chord practice, and starting chord
+practice stops vocals. Closing the panel, changing the song/revision, entering
+song editing, hiding the workspace or browser tab stops vocal playback. Vocal
+playback does not provide lyric/page timing synchronization.
+
+## Key alignment
+
+Score key identifies the key of the actual uploaded notes. MIDI key signatures
+supply it when available; otherwise the current song key becomes its initial
+reference. Correct it in the editor if needed. The saved song's absolute key is
+the sounding key, not the guitar shape. A legacy capo key can derive it when no
+absolute key exists. With Follow song key enabled, the player's shift is the
+shortest pitch-class distance from source to the current live sounding key,
+plus Extra transpose (−24 to +24 semitones). This avoids counting capo twice.
+Use Extra transpose for register/octave choices; switch following off to hear
+the source plus manual offset. An unknown source key follows the live change
+relative to the base song and the manual offset. Key changes stop playback so
+newly scheduled notes use the new key. Original pitches and source files do not
+change. Editor settings persist as defaults; live overrides are session choices.
+
+## Storage and recovery
+
+Migration 0081 adds `harmony_summary` and deferred `harmony_data` JSON columns on
+songs. Only the small summary goes through normal song lists. The full data
+contains validated notes, names, source key, playback defaults, revision and
+source metadata. Song creation/update commits the ordinary form and arrangement
+in one transaction. Other partial song edits preserve the arrangement; explicit
+null removes it from the song. Full note snapshots are not copied into service
+history. Harmony-changing history entries are currently non-restorable there.
+
+Ready imports are private to the uploader and expire after 30 minutes. On Save,
+source files and score previews/MusicXML are copied into immutable directories
+under `storage/uploads/harmony`. Successful saves no longer depend on the import
+job, and song readers can fetch the saved source through authenticated music
+endpoints. Failed saves clean new copies. Replaced/removed source versions remain
+for recovery rather than being physically deleted. Back up these files together
+with PostgreSQL. There is one current arrangement per song.
+
+To correct notation, download MusicXML from Saved source score, edit it in a
+notation editor, then re-import and Save. CSpot does not include a notation
+editor. The recognition engine is [Audiveris](https://github.com/Audiveris/audiveris),
 using its [batch CLI](https://audiveris.github.io/audiveris/_pages/guides/advanced/cli/).
-The official, checksum-pinned installer is included in API Docker builds and
-keeps its bundled JVM. `backend/install-audiveris.sh` pins the version/checksum.
-Rebuild the API image to install it; no Compose service or database change is
-required. No external recognition service receives uploaded scores.
+The checksum-pinned installer and English OCR data are included in API Docker
+builds. `backend/install-audiveris.sh` pins the version/checksum. No external
+recognition service receives uploaded scores.
 
 ## Limits and lifecycle
 
@@ -31,7 +71,7 @@ required. No external recognition service receives uploaded scores.
 - Up to 20 retained jobs, each private to its uploader and protected by
   `songs:read`. Job identifiers are unguessable and ownership is checked for
   status, preview, downloads and cancellation.
-- Uploads and all generated files expire 30 minutes after completion. Maintenance
+- Unsaved uploads and generated staging files expire 30 minutes after completion. Maintenance
   runs every ten seconds and on job access; stale directories from a hard restart
   also expire. Files are held under the container's temporary directory, outside
   the shared library. Browser unload cancellation is best-effort; expiry covers

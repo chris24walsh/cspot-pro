@@ -2,6 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.modules.music.harmony_schemas import HarmonyArrangement, HarmonySummary
 from app.modules.music.text import validate_sequence_repeats
 
 
@@ -125,10 +126,12 @@ class SongBase(BaseModel):
 
 
 class SongCreate(SongBase):
+    harmony_arrangement: HarmonyArrangement | None = None
     _validate_repeats = field_validator("sequence")(validate_sequence_repeats)
 
 
 class SongUpdate(BaseModel):
+    harmony_arrangement: HarmonyArrangement | None = None
     title: str | None = None
     alternate_title: str | None = None
     author: str | None = None
@@ -150,6 +153,7 @@ class SongUpdate(BaseModel):
 
 
 class SongRead(SongBase):
+    harmony: HarmonySummary | None = None
     id: str
     lyrics_status: str
 

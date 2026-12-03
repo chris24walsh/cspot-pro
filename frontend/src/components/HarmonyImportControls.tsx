@@ -6,7 +6,9 @@ import {
   type HarmonyArrangement, type Recognition,
 } from "../harmonyImport";
 
-export function HarmonyImportControls({ onStart, onLoaded }: {
+export function HarmonyImportControls({ onStart, onLoaded, persistSource = false, onBusyChange }: {
+  persistSource?: boolean;
+  onBusyChange?: (busy: boolean) => void;
   onStart: () => void;
   onLoaded: (arrangement: HarmonyArrangement, recognition: Recognition | null) => void;
 }) {
@@ -17,16 +19,22 @@ export function HarmonyImportControls({ onStart, onLoaded }: {
   const [splitVoices, setSplitVoices] = useState(true);
   const request = useRef<AbortController | null>(null);
   const jobId = useRef<string | null>(null);
+  const retained = useRef(new Set<string>());
+  useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
 
   function dispose() {
     request.current?.abort();
     request.current = null;
-    if (jobId.current) {
+    if (jobId.current && !retained.current.has(jobId.current)) {
       void fetch(recognitionUrl(jobId.current), { method: "DELETE", credentials: "include" }).catch(() => {});
       jobId.current = null;
     }
   }
-  useEffect(() => () => dispose(), []);
+  useEffect(() => () => {
+    dispose();
+    for (const id of retained.current) void fetch(recognitionUrl(id), { method: "DELETE", credentials: "include" }).catch(() => {});
+    retained.current.clear();
+  }, []);
 
   async function load(file: File) {
     dispose();
@@ -36,6 +44,7 @@ export function HarmonyImportControls({ onStart, onLoaded }: {
     onStart(); setBusy(true); setError(""); setWarnings([]); setStage("Opening arrangement");
     try {
       let bytes: ArrayBuffer;
+      let conversionWarnings: string[] = [];
       let recognised: Recognition | null = null;
       const scan = /\.(pdf|jpe?g|png|webp)$/i.test(file.name);
       if (file.size > (scan ? 12_000_000 : 2_000_000)) {
@@ -66,13 +75,27 @@ export function HarmonyImportControls({ onStart, onLoaded }: {
           bytes = await (await harmonyRequest(recognitionUrl(recognised.id, "/files/mid"), { signal })).arrayBuffer();
         } else {
           const messages: unknown = JSON.parse(response.headers.get("X-Harmony-Warnings") || "[]");
-          if (Array.isArray(messages)) setWarnings(messages.filter((message): message is string => typeof message === "string"));
+          if (Array.isArray(messages)) { conversionWarnings = messages.filter((message): message is string => typeof message === "string"); setWarnings(conversionWarnings); }
           bytes = await response.arrayBuffer();
         }
       } else if (/\.(mid|midi)$/i.test(file.name)) bytes = await file.arrayBuffer();
       else throw new Error("Choose a MIDI, MusicXML, PDF, JPEG, PNG or WebP file.");
       if (signal.aborted) return;
-      onLoaded(parseHarmonyMidi(bytes, file.name), recognised);
+      const arrangement = parseHarmonyMidi(bytes, file.name);
+      if (persistSource) {
+        if (!recognised) {
+          const body = new FormData(); body.append("file", file);
+          recognised = await (await harmonyRequest(buildAbsoluteApiUrl("/api/v1/music/harmony/sources"), { method: "POST", body, signal })).json() as Recognition;
+          if (signal.aborted) {
+            void fetch(recognitionUrl(recognised.id), { method: "DELETE", credentials: "include" }).catch(() => {});
+            return;
+          }
+        }
+        retained.current.add(recognised.id);
+        arrangement.source_job_id = recognised.id;
+      }
+      arrangement.warnings = recognised?.warnings.length ? recognised.warnings : conversionWarnings;
+      onLoaded(arrangement, recognised && recognised.pages > 0 ? recognised : null);
     } catch (reason) {
       if (!signal.aborted) {
         setError(reason instanceof Error ? reason.message : "Could not open this arrangement.");

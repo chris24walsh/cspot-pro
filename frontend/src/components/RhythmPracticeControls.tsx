@@ -2,6 +2,7 @@ import { Download, Play, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { buildPracticePerformance, practiceMidi, PracticeAudioPlayer, type PracticeMode } from "../musicPractice";
 import type { ChordAnnotation } from "../chordSheet";
+import { usePracticeAudioClaim } from "../usePracticeAudioClaim";
 import type { SongRhythm } from "../songRhythm";
 
 export function RhythmPracticeControls({ rhythm, annotations, section = "Default", strumSection, lyrics, sequence, previewChord = "C", transpose = 0, title = "Song", onPosition, onTempoChange, compact = false, tempoReadOnly = false }: {
@@ -23,6 +24,7 @@ export function RhythmPracticeControls({ rhythm, annotations, section = "Default
   const playerRef = useRef<PracticeAudioPlayer | null>(null);
   const signature = JSON.stringify({ ...rhythm, visual_beats: undefined });
   const stop = () => { const player = playerRef.current; playerRef.current = null; player?.stop(); setPlaying(null); positionCallback.current?.(null, "song", section); };
+  const claimAudio = usePracticeAudioClaim(() => { if (playerRef.current) stop(); });
   useEffect(() => { setBpm(rhythm.bpm ?? 90); }, [rhythm.bpm]);
   useEffect(() => { setChord(previewChord); }, [previewChord]);
   useEffect(() => {
@@ -40,6 +42,7 @@ export function RhythmPracticeControls({ rhythm, annotations, section = "Default
   }
 
   async function listen(mode: PracticeMode) {
+    claimAudio();
     stop(); setError(null);
     let requestedPlayer: PracticeAudioPlayer | null = null;
     try {

@@ -4,6 +4,7 @@ import { transposeChordSymbol, type ChordAnnotation } from '../chordSheet';
 import { performanceBarLength, buildPracticePerformance, PracticeAudioPlayer, PracticeSilentPlayer, MIDI_PPQ, type PracticeBar } from '../musicPractice';
 import { liveJumpStart, lyricPageStart, timelineWithEntry, lyricCursorAt, lyricPlaybackBars, timedPracticeBars, type LyricBar, type LyricCursor } from '../lyricTiming';
 import { worshipSequenceBlocks } from '../worshipText';
+import { usePracticeAudioClaim } from '../usePracticeAudioClaim';
 import { usePedalKeyboard } from '../usePedalKeyboard';
 import { CompactControlMenu } from './CompactControlMenu';
 import type { SongRhythm } from '../songRhythm';
@@ -111,6 +112,7 @@ export function LyricMusicControls({ rhythm, lyrics, sequence, annotations, bars
   const timeline = useMemo(() => lyricPlaybackBars(lyrics, sequence, bars), [lyrics, sequence, bars]);
   const signature = JSON.stringify([{ ...rhythm, visual_beats: undefined }, lyrics, sequence, annotations, transpose, canPractice]);
   function stop() { modeRef.current = null; setJumpPending(false); pendingCallback.current?.(false); const player = playerRef.current; playerRef.current = null; player?.stop(); setPlaying(false); callback.current(null); timingCallback.current?.(null); }
+  const claimAudio = usePracticeAudioClaim(() => { if (playerRef.current || modeRef.current) stop(); });
   useEffect(() => {
     const hide = () => { if (document.hidden) stop(); };
     document.addEventListener('visibilitychange', hide);
@@ -179,6 +181,7 @@ export function LyricMusicControls({ rhythm, lyrics, sequence, annotations, bars
   }, [jumpToken]);
   useEffect(() => { if (backing?.playing && playerRef.current) stop(); }, [backing?.playing]);
   async function listen(mode: PlayMode, destination = startAt) {
+    claimAudio();
     if (playing) { stop(); return; }
     if (!rhythm || !canPractice) return;
     if (backing?.playing) await backing.toggle();

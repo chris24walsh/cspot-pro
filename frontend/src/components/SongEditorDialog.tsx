@@ -1,5 +1,5 @@
 import { Archive, ArrowRightLeft, Columns3, Copy, Guitar, Link2, ListRestart, Search, Save, Trash2, WandSparkles, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 
 import { createSong, updateSong, type Song } from "../api";
 import {
@@ -43,8 +43,12 @@ import { SongYouTubeSearch } from "./SongYouTubeSearch";
 import { useEscapeClose } from "./useEscapeClose";
 import { isSongSourceTag, parseSongTags, songTagKey, songTagLabel } from "../songTags";
 
-type SongForm = Omit<Song, "id" | "lyrics_status">;
-type SongEditorTab = "lyrics" | "details" | "chords";
+import type { HarmonyArrangement } from "../harmonyImport";
+import { harmonySongKey } from "../harmonyTransposition";
+const SongHarmonyEditor = lazy(() => import("./SongHarmony").then(module => ({ default: module.SongHarmonyEditor })));
+
+type SongForm = Omit<Song, "id" | "lyrics_status" | "harmony">;
+type SongEditorTab = "lyrics" | "details" | "chords" | "harmony";
 type GuitarShapeMode = "standard" | "open-e";
 type GuitarChordShape = {
   baseFret?: number;
@@ -303,6 +307,9 @@ export function SongEditorDialog({
   useEscapeClose(true, onClose);
   const [youtubeSearchOpen, setYoutubeSearchOpen] = useState(false);
   const [tab, setTab] = useState<SongEditorTab>("lyrics");
+  const [harmonyOpened, setHarmonyOpened] = useState(false);
+  const [harmonyDraft, setHarmonyDraft] = useState<HarmonyArrangement | null | undefined>();
+  const [harmonyBusy, setHarmonyBusy] = useState(false);
   const [barEditing, setBarEditing] = useState(false);
   const [combinedEditing, setCombinedEditing] = useState(false);
   const modeHoldTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -326,6 +333,7 @@ export function SongEditorDialog({
   const previewPlayer = useRef<PracticeAudioPlayer | null>(null);
   const [previewingBar, setPreviewingBar] = useState(false);
   useEffect(() => () => previewPlayer.current?.stop(), []);
+  useEffect(() => { previewPlayer.current?.stop(); setPreviewingBar(false); }, [tab]);
   const [draggedBarId, setDraggedBarId] = useState<string | null>(null);
   const [draggedAnnotationId, setDraggedAnnotationId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ lineIndex: number; slotIndex: number } | null>(null);
@@ -713,6 +721,10 @@ export function SongEditorDialog({
 
   async function persistSongForm(nextForm: SongForm) {
     if (!canEdit) throw new Error("Song changes cannot be saved.");
+    if (harmonyBusy) throw new Error("Finish the harmony import and review before saving.");
+    if (harmonyDraft && (!harmonyDraft.title.trim() || harmonyDraft.parts.some(part => !part.name.trim()))) {
+      setTab("harmony"); throw new Error("Give the arrangement and every vocal part a name.");
+    }
     if (chordChart.annotations.length && !chordChart.absoluteKey && !chordChart.capoKey) {
       setTab("chords");
       throw new Error("Set the song key before saving chord annotations.");
@@ -730,10 +742,11 @@ export function SongEditorDialog({
         const managed = nextForm.rhythm?.markers?.some(marker => (marker.section ?? "Default") === chart.section);
         if (!managed) parseBarChart(chart.chart, nextForm.rhythm!.numerator, chart.section);
       }
-      const payload = normalizeForm(nextForm, serializeChordChart(chordChart, legacyChords));
+      const payload = { ...normalizeForm(nextForm, serializeChordChart(chordChart, legacyChords)), ...(harmonyDraft !== undefined ? { harmony_arrangement: harmonyDraft } : {}) };
       const saved = persistedSongId ? await updateSong(persistedSongId, payload) : await createSong(payload);
       setPersistedSongId(saved.id);
       setLastSavedSong(saved);
+      setHarmonyDraft(undefined);
       setSavedSignature(savedSongSignature(saved));
       await onSaved(saved);
       setMessage("Saved.");
@@ -771,7 +784,7 @@ export function SongEditorDialog({
 
   const currentSignature = JSON.stringify(normalizeForm(form, serializeChordChart(chordChart, legacyChords)));
   const sequenceRepeatError = worshipSequenceRepeatError(form.sequence);
-  const isDirty = Boolean(sequenceRepeatError) || currentSignature !== savedSignature;
+  const isDirty = Boolean(sequenceRepeatError) || harmonyDraft !== undefined || currentSignature !== savedSignature;
 
   async function archiveSong() {
     if (!onArchive) return;
@@ -843,7 +856,7 @@ export function SongEditorDialog({
               <button
                 aria-label={saving ? "Saving song" : "Save song"}
                 className="section-icon-button song-editor-action-button song-editor-save-button"
-                disabled={saving || !isDirty || !canEdit || !form.title.trim()}
+                disabled={saving || harmonyBusy || !isDirty || !canEdit || !form.title.trim()}
                 onClick={() => void saveSong()}
                 title={saving ? "Saving..." : "Save song"}
                 type="button"
@@ -859,8 +872,8 @@ export function SongEditorDialog({
           <div className="song-editor-tab-toolbar">
             <div className="song-editor-tab-group">
               <div className="tab-row" role="tablist" aria-label="Song editor sections">
-                {(["lyrics", "details", "chords"] as const).map((nextTab) => (
-                  <button className={`tab-button ${tab === nextTab ? "active" : ""}`} key={nextTab} onClick={() => setTab(nextTab)} type="button">
+                {(["lyrics", "details", "chords", "harmony"] as const).map((nextTab) => (
+                  <button className={`tab-button ${tab === nextTab ? "active" : ""}`} key={nextTab} onClick={() => { if (nextTab === "harmony") setHarmonyOpened(true); setTab(nextTab); }} type="button">
                     {nextTab[0].toUpperCase() + nextTab.slice(1)}
                   </button>
                 ))}
@@ -995,6 +1008,12 @@ export function SongEditorDialog({
             </div>
           ) : null}
 
+          {harmonyOpened && <div hidden={tab !== "harmony"}><fieldset className="harmony-editor-fields" disabled={saving}>
+            <Suspense fallback={<p>Loading harmony editor…</p>}><SongHarmonyEditor
+              song={lastSavedSong} active={tab === "harmony" && !saving} canEdit={canEdit} songKey={harmonySongKey(chordChart)}
+              onChange={setHarmonyDraft} onBusyChange={setHarmonyBusy}
+            /></Suspense>
+          </fieldset></div>}
           {tab === "lyrics" ? (
             <div className="form-grid single-column">
               <div className="field-block wide-field">

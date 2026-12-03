@@ -1080,10 +1080,12 @@ gate. See [audio scenes](xr18-audio-scenes.md) for control semantics and hardwar
 
 Presentation polling must finish row-lock transactions before FastAPI response validation. No-op cleanup/auto-advance paths now commit and exception paths roll back; stale live/output updates explicitly release their locks. Otherwise waiting row locks and pool acquisition can fill the request workers while the lock holder waits for response validation. Regression tests cover no-op transaction completion and rollback; 71 presentation/countdown/audio-scene tests passed. A targeted cancellation drained the production incident without API or audio restart. This source fix requires an API deployment. Do not restart the API during a live service without accounting for its deliberate mixer startup-mute behavior.
 
-Harmony practice provides local part mixing from MIDI/MusicXML and private
-server-side recognition of PDF/images. Scan imports include progress, cancellation
-and original-page review before practice. Detected voices on shared staves can
-be separated; users audition and name each line and use a notation editor for
-note corrections. Practice arrangements last for the browser session and scan
-artifacts expire after 30 minutes. Recognition is an aid requiring musical review,
-not a guarantee of correct transcription.
+Vocal practice is part of Worship: the song editor's Harmony tab imports and
+reviews MIDI/MusicXML/PDF/images, and the normal Save persists the arrangement,
+part names and source files for the team. Worship Live has a Parts switch with
+solo, highlighted and full/custom mixes, relative volumes, tempo and looping.
+Playback follows the saved sounding key and current live transposition/capo,
+with an editable source key, Follow song key switch and extra semitone offset.
+Editor defaults persist; live changes are local. Key changes stop playback before
+using the new pitches. Unsaved recognition jobs expire after 30 minutes; saved
+arrangements and sources remain with the song. Recognition needs musical review.

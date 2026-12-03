@@ -1,5 +1,6 @@
 import { isNetworkDisplayLocation } from "./browserRouting";
 import type { RhythmPreset, SongRhythm } from "./songRhythm";
+import type { HarmonyArrangement, HarmonySummary } from "./harmonyImport";
 import { appApiBasePath } from "./paths";
 
 function defaultApiBaseUrl() {
@@ -199,6 +200,7 @@ export interface PlanDetail {
 }
 
 export interface Song {
+  harmony?: HarmonySummary | null;
   id: string;
   title: string;
   alternate_title: string | null;
@@ -1377,13 +1379,15 @@ export async function getWorshipSongUsage(): Promise<WorshipSongUsage[]> {
   return getJson<WorshipSongUsage[]>("/api/v1/music/worship-usage");
 }
 
-export async function createSong(payload: Omit<Song, "id" | "lyrics_status">): Promise<Song> {
+export type SongSave = Omit<Song, "id" | "lyrics_status" | "harmony"> & { harmony_arrangement?: HarmonyArrangement | null };
+
+export async function createSong(payload: SongSave): Promise<Song> {
   return sendJson<Song>("/api/v1/music/songs", "POST", payload);
 }
 
 export async function updateSong(
   songId: string,
-  payload: Partial<Omit<Song, "id" | "lyrics_status">>,
+  payload: Partial<SongSave>,
 ): Promise<Song> {
   return sendJson<Song>(`/api/v1/music/songs/${songId}`, "PATCH", payload);
 }

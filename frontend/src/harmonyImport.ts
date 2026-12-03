@@ -5,7 +5,13 @@ export type HarmonyPart = {
   name: string;
   notes: { time: number; duration: number; midi: number; velocity: number }[];
 };
-export type HarmonyArrangement = { title: string; duration: number; parts: HarmonyPart[] };
+export type HarmonySource = { id: string; extension: string; pages: number; musicxml: boolean };
+export type HarmonySummary = { revision: string; title: string; duration: number; parts: string[]; source: HarmonySource | null };
+export type HarmonyArrangement = {
+  title: string; duration: number; parts: HarmonyPart[];
+  revision?: string; source?: HarmonySource | null; source_job_id?: string; warnings?: string[];
+  source_key?: string | null; follow_song_key?: boolean; transpose_offset?: number;
+};
 export type Recognition = {
   id: string;
   status: "processing" | "ready" | "failed" | "cancelled";
@@ -19,8 +25,12 @@ export function recognitionUrl(id: string, suffix = "") {
   return buildAbsoluteApiUrl(`/api/v1/music/harmony/recognitions/${encodeURIComponent(id)}${suffix}`);
 }
 
+export function songHarmonyUrl(songId: string, suffix = "") {
+  return buildAbsoluteApiUrl(`/api/v1/music/songs/${encodeURIComponent(songId)}/harmony${suffix}`);
+}
+
 export async function harmonyRequest(url: string, options: RequestInit = {}) {
-  const response = await fetch(url, { ...options, credentials: "include" });
+  const response = await fetch(url, { cache: "no-store", ...options, credentials: "include" });
   if (!response.ok) {
     if (response.status === 401) window.dispatchEvent(new Event(AUTH_REQUIRED_EVENT));
     const result = await response.json().catch(() => ({}));
@@ -32,7 +42,7 @@ export async function harmonyRequest(url: string, options: RequestInit = {}) {
 export function parseHarmonyMidi(bytes: ArrayBuffer, filename: string): HarmonyArrangement {
   const midi = new Midi(bytes);
   const parts = midi.tracks.filter(track => track.notes.length).map((track, i) => ({
-    name: track.name || `Part ${i + 1}`,
+    name: (track.name || `Part ${i + 1}`).slice(0, 60),
     notes: track.notes.map(note => ({
       time: note.time, duration: note.duration, midi: note.midi, velocity: note.velocity,
     })),
@@ -43,7 +53,10 @@ export function parseHarmonyMidi(bytes: ArrayBuffer, filename: string): HarmonyA
   if (parts.length > 32 || parts.reduce((sum, part) => sum + part.notes.length, 0) > 50000 || midi.duration > 3600) {
     throw new Error("This arrangement is too large for practice playback.");
   }
-  return { title: midi.name || filename.replace(/\.[^.]+$/, ""), duration: midi.duration, parts };
+  return {
+    title: (midi.name || filename.replace(/\.[^.]+$/, "")).slice(0, 220), duration: midi.duration, parts,
+    source_key: midi.header.keySignatures[0]?.key ?? null,
+  };
 }
 
 export function waitForRecognition(signal: AbortSignal) {

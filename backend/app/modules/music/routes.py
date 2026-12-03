@@ -2,6 +2,7 @@ import json
 import math
 import re
 import secrets
+import shutil
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
@@ -13,6 +14,7 @@ from app.core.database import get_session
 from app.modules.identity.auth import require_any_permission, require_permission
 from app.modules.identity.models import User
 from app.modules.music.anchors import validate_song_anchors
+from app.modules.music.harmony_songs import set_song_harmony
 from app.modules.music.models import (
     RhythmPreset,
     Song,
@@ -51,6 +53,8 @@ def _short_value(value: object) -> str | None:
 
 
 def _song_change_summary(field: str, before: object, after: object) -> str:
+    if field in {"harmony_data", "harmony_summary"}:
+        return "harmony arrangement changed"
     if field in {"lyrics", "chords", "rhythm"}:
         return f"{field} changed"
     before_text = _short_value(before)
@@ -76,7 +80,7 @@ def _record_song_history(
         "label": f'editing "{song.title}"',
         "affected": f"{song.title}: {', '.join(changes[:4])}{'...' if len(changes) > 4 else ''}",
         "change_type": "song",
-        "restorable": True,
+        "restorable": "harmony arrangement changed" not in changes,
         "before": [],
         "after": [],
         "data_before": before,
@@ -103,6 +107,7 @@ def song_to_read(song: Song) -> SongRead:
         lyrics=song.lyrics,
         chords=song.chords,
         rhythm=song.rhythm,
+        harmony=song.harmony_summary,
         ccli_number=song.ccli_number,
         book_reference=song.book_reference,
         license=song.license,
@@ -543,6 +548,7 @@ def create_song(
     session: Session = Depends(get_session),
 ) -> SongRead:
     values = payload.model_dump()
+    harmony = values.pop("harmony_arrangement", None)
     values["lyrics"], values["sequence"] = normalize_song_text(
         values.get("lyrics"), values.get("sequence")
     )
@@ -553,6 +559,7 @@ def create_song(
     song = Song(**values)
     session.add(song)
     session.flush()
+    copied = set_song_harmony(song, harmony, str(current_user.id)) if harmony else None
     session.add(
         HistoryEntry(
             actor_id=current_user.id,
@@ -572,7 +579,12 @@ def create_song(
             ),
         )
     )
-    session.commit()
+    try:
+        session.commit()
+    except Exception:
+        if copied:
+            shutil.rmtree(copied, ignore_errors=True)
+        raise
     session.refresh(song)
     return song_to_read(song)
 
@@ -598,6 +610,8 @@ def update_song(
     before_values: dict[str, object] = {}
     after_values: dict[str, object] = {}
     values = payload.model_dump(exclude_unset=True)
+    harmony_changed = "harmony_arrangement" in values
+    harmony = values.pop("harmony_arrangement", None)
     if "worship_role" in values:
         previous_roles = _role_values(song.worship_role)
         next_roles = _role_values(values.get("worship_role"))
@@ -643,8 +657,19 @@ def update_song(
             after_values[field] = value
         setattr(song, field, value)
 
+    copied = None
+    if harmony_changed:
+        before_values["harmony_summary"] = song.harmony_summary
+        copied = set_song_harmony(song, harmony, str(current_user.id))
+        after_values["harmony_summary"] = song.harmony_summary
+        changes.append("harmony arrangement changed")
     _record_song_history(session, song, current_user, changes, before_values, after_values)
-    session.commit()
+    try:
+        session.commit()
+    except Exception:
+        if copied:
+            shutil.rmtree(copied, ignore_errors=True)
+        raise
     session.refresh(song)
     return song_to_read(song)
 

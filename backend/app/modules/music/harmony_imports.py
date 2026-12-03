@@ -93,6 +93,8 @@ def prepare_source(data: bytes, suffix: str, directory: Path) -> int:
                 background = Image.new("RGBA", image.size, "white")
                 background.alpha_composite(image)
                 background.convert("RGB").save(directory / "source.png")
+                # Keep the uploaded photo as well as the normalised OMR input.
+                (directory / f"original{suffix}").write_bytes(data)
         return 1
     except HTTPException:
         raise
@@ -154,6 +156,47 @@ class RecognitionJobs:
                 )
                 self.jobs[job.id] = job
                 self.pool.submit(self._recognise, job)
+                return job.read()
+            except Exception:
+                temporary.cleanup()
+                raise
+
+    def stage_source(self, owner: str, data: bytes, suffix: str) -> dict:
+        """Keep a MIDI/XML source until the song editor saves or closes."""
+        import secrets
+
+        from app.modules.music.harmony_conversion import clean_musicxml
+
+        if len(data) > 2_000_000:
+            raise HTTPException(413, "MIDI and MusicXML sources must be smaller than 2 MB.")
+        if suffix in {".xml", ".musicxml"}:
+            try:
+                xml = clean_musicxml(data)
+            except ValueError as exc:
+                raise HTTPException(400, str(exc)) from exc
+            suffix = ".musicxml"
+        elif suffix not in {".mid", ".midi"} or not data.startswith(b"MThd"):
+            raise HTTPException(400, "Choose a valid MIDI or MusicXML source.")
+        self.cleanup()
+        with self.lock:
+            if len(self.jobs) >= 20:
+                raise HTTPException(429, "The score import workspace is full. Try again later.")
+            temporary = TemporaryDirectory(prefix="job-", dir=self.root)
+            job = RecognitionJob(
+                secrets.token_urlsafe(24),
+                owner,
+                temporary,
+                0,
+                False,
+                status="ready",
+                stage="Ready to save",
+                completed_at=time.monotonic(),
+            )
+            try:
+                (job.directory / f"source{suffix}").write_bytes(data)
+                if suffix == ".musicxml":
+                    (job.directory / "arrangement.musicxml").write_bytes(xml)
+                self.jobs[job.id] = job
                 return job.read()
             except Exception:
                 temporary.cleanup()

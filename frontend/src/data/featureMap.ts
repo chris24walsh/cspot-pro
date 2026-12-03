@@ -1,7 +1,6 @@
 export type ModuleId =
   | "planning"
   | "music"
-  | "harmony"
   | "worship"
   | "sunday_school"
   | "broadcast"
@@ -33,7 +32,6 @@ export interface FeatureModule {
 }
 
 export const featureModules: FeatureModule[] = [
-  { id: "harmony", label: "Harmony", kicker: "Practise vocal parts", status: "Ready", metrics: [], lanes: [] },
   {
     id: "profile", label: "My Profile", kicker: "Details, serving and availability", status: "Ready", metrics: [],
     lanes: [{ title: "Profile", items: ["Personal details", "Auto initials"] }, { title: "Serving", items: ["Volunteer interests", "Preferred frequency"] }, { title: "Availability", items: ["Unavailable dates"] }],

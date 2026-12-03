@@ -16,7 +16,7 @@ import {
   UploadCloud,
   UsersRound,
 } from "lucide-react";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import {
   AUTH_REQUIRED_EVENT,
@@ -56,12 +56,10 @@ import { appAssetUrl } from "./paths";
 import { isMobileOrTabletDevice, isTabletDevice } from "./presentationDevice";
 import { ToastViewport } from "./toast";
 
-const HarmonyPractice = lazy(() => import("./components/HarmonyPractice").then(module => ({ default: module.HarmonyPractice })));
 
 const iconMap = {
   planning: CalendarDays,
   music: ListMusic,
-  harmony: ListMusic,
   worship: Music2,
   sunday_school: BookOpen,
   broadcast: Radio,
@@ -242,9 +240,6 @@ function App() {
       }).filter((module) => {
         if (module.id === "planning" || module.id === "people" || module.id === "imports") {
           return false;
-        }
-        if (module.id === "harmony") {
-          return canReadSongs;
         }
         if (module.id === "worship") {
           return canUseWorshipTools;
@@ -586,7 +581,6 @@ function App() {
           </button>
         </header>
 
-        {mountedModuleIds.has("harmony") ? <div className="workspace-panel" hidden={activeModule.id !== "harmony"}><Suspense fallback={<p>Loading harmony practice…</p>}><HarmonyPractice active={activeModule.id === "harmony"} /></Suspense></div> : null}
         {mountedModuleIds.has("worship") ? <div className="workspace-panel" hidden={activeModule.id !== "worship"}>
           <WorshipBuilderView
             canUseMixer={canUseMixer}

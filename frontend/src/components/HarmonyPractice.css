@@ -34,3 +34,22 @@
   .harmony-arrangement.is-reviewing .harmony-player { min-width: 0; }
   .harmony-arrangement.is-reviewing .harmony-part input[type=range] { width: 140px; }
 }
+.harmony-player { min-width: 0; }
+.harmony-player button, .harmony-arrangement-header button { display: inline-flex; align-items: center; gap: .3rem; }
+.harmony-playback-settings summary { cursor: pointer; display: flex; align-items: center; gap: .3rem; font-size: .85rem; }
+.harmony-player input[type=number] { width: 4.5rem; }
+.harmony-player fieldset { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; padding: .5rem; border: 1px solid #8885; margin: .5rem 0; }
+.harmony-player .harmony-part { margin: 0; }
+.harmony-tempo { display: flex; align-items: center; gap: .4rem; margin: .5rem 0; }
+.harmony-transport select { max-width: 15rem; }
+.harmony-arrangement-header { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin: .5rem 0; }
+.harmony-score-key { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .5rem 0; }
+.harmony-transpose { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .5rem 0; }
+.harmony-transpose small { flex-basis: 100%; }
+.musician-harmony-panel { flex: 0 0 auto; padding: .5rem .75rem; border-bottom: 1px solid #8885; max-height: 45vh; overflow-y: auto; }
+.musician-harmony-panel > strong { font-size: .8rem; }
+.musician-harmony-panel .harmony-transport { margin: .3rem 0; gap: .4rem; }
+.musician-harmony-panel .harmony-hint { margin: .3rem 0; }
+.harmony-song-editor { max-width: none; padding: 0; }
+.harmony-editor-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
+.musician-harmony-button.is-active { background: #dcefe6; border-color: #8ebba9; color: #173f34; }

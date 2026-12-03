@@ -7,13 +7,56 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
+from sqlalchemy.orm import Session
 
-from app.modules.identity.auth import require_permission
+from app.core.database import get_session
+from app.modules.identity.auth import require_any_permission, require_permission
 from app.modules.identity.models import User
 from app.modules.music.harmony_conversion import convert_musicxml
 from app.modules.music.harmony_imports import MAX_UPLOAD, recognition_jobs
+from app.modules.music.harmony_songs import song_harmony_asset
+from app.modules.music.routes import get_song_or_404
 
 router = APIRouter()
+
+
+@router.post("/harmony/sources", status_code=201)
+def stage_harmony_source(
+    file: Annotated[UploadFile, File()],
+    user: Annotated[User, Depends(require_any_permission("songs:edit", "songs:create"))],
+) -> dict:
+    return recognition_jobs.stage_source(
+        str(user.id),
+        file.file.read(2_000_001),
+        Path(file.filename or "").suffix.lower(),
+    )
+
+
+@router.get("/songs/{song_id}/harmony")
+def get_song_harmony(
+    song_id: str,
+    _user: Annotated[User, Depends(require_permission("songs:read"))],
+    session: Annotated[Session, Depends(get_session)],
+) -> dict:
+    song = get_song_or_404(session, song_id)
+    if not song.harmony_data:
+        raise HTTPException(404, "No harmony arrangement is saved for this song.")
+    return song.harmony_data
+
+
+@router.get("/songs/{song_id}/harmony/files/{kind}")
+def get_song_harmony_file(
+    song_id: str,
+    kind: str,
+    _user: Annotated[User, Depends(require_permission("songs:read"))],
+    session: Annotated[Session, Depends(get_session)],
+) -> FileResponse:
+    path, name = song_harmony_asset(get_song_or_404(session, song_id), kind)
+    return FileResponse(
+        path,
+        filename=None if kind.startswith("page-") else name,
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @router.post("/harmony/convert")

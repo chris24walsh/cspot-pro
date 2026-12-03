@@ -5,6 +5,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { MusicianLiveView } from './MusicianLiveView';
 import { createEmptyChordChart, serializeChordChart } from '../chordSheet';
 import { updateBandSelection, getWorshipMusicTiming, commandWorshipMusicTiming, getPresentationLiveState, updatePresentationLiveState, type PlanDetail, type Song, type WorshipMusicTimingRead } from '../api';
+vi.mock('./SongHarmony', () => ({ SongHarmonyPlayback: ({ songKey, transpose }: { songKey: string; transpose: number }) => <div data-testid="harmony-playback" data-key={songKey} data-transpose={transpose} /> }));
 const audio = vi.hoisted(() => ({ play: vi.fn(async (..._args: unknown[]) => {}), queuePerformance: vi.fn(async (..._args: unknown[]) => {}), stop: vi.fn() }));
 vi.mock('../musicPractice', async original => ({ ...await original<typeof import('../musicPractice')>(), PracticeAudioPlayer: vi.fn(function() { return audio; }) }));
 vi.mock('../api', () => ({ getBandSelection: vi.fn(async () => ({ selection: null })), updateBandSelection: vi.fn(async (_id, slide_id) => ({ selection: { slide_id, updated_at: Date.now() } })), getPresentationLiveState: vi.fn(async () => ({ plan_id: 'plan', index: 0, updated_at: '2026-10-13', worship_coupled: true, plan_item_id: 'item', slide_offset: 0 })), updatePresentationLiveState: vi.fn(), getWorshipMusicTiming: vi.fn(async () => ({ plan_id: 'plan', revision: 0, session_id: null, status: 'stopped', timing: null, pending: null, command_id: null, server_now: 0, owner: { owner_id: null, last_seen_at: null, connected: false } })), commandWorshipMusicTiming: vi.fn(), heartbeatWorshipMusicTiming: vi.fn() }));
@@ -805,4 +806,43 @@ it('keeps the last line low in a tall repeated section to shorten the return scr
     expect(scroller.scrollTop).toBeLessThan(341);
     expect(lastLineScroll - scroller.scrollTop).toBeLessThan(151);
   } finally { geometry.mockRestore(); act(() => root.unmount()); vi.unstubAllGlobals(); vi.clearAllMocks(); }
+});
+
+
+it('opens saved vocal parts in Worship Live and passes the sounding key and live transposition', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  vi.mocked(getPresentationLiveState).mockResolvedValue({ plan_id: 'plan', index: 0, worship_coupled: false, plan_item_id: 'item', slide_offset: 0 } as Awaited<ReturnType<typeof getPresentationLiveState>>);
+  const song = { id: 'song', title: 'Carol', lyrics: '[V1]\nSing', sequence: 'V1', chords: serializeChordChart({ ...createEmptyChordChart(), absoluteKey: 'D' }), harmony: { revision: 'r1', title: 'Carol', parts: ['Soprano', 'Alto'], duration: 10, source: null } } as Song;
+  const plan = { id: 'plan', items: [{ id: 'item', item_type: 'song', song_id: 'song', sequence: '1', title: song.title }] } as PlanDetail;
+  const container = document.createElement('div'), mount = document.createElement('div'), toolbar = document.createElement('div');
+  container.append(mount, toolbar); const root = createRoot(mount);
+  try {
+    await act(async () => root.render(<MusicianLiveView canUseMusic plan={plan} songs={[song]} topbarSlot={toolbar} onEditSong={() => {}} onExit={() => {}} />));
+    const parts = container.querySelector<HTMLButtonElement>('[aria-label="Vocal parts"]')!;
+    expect(parts.getAttribute('aria-pressed')).toBe('false');
+    await act(async () => parts.click());
+    expect(container.querySelector('[data-testid="harmony-playback"]')?.getAttribute('data-key')).toBe('D');
+    const key = container.querySelector<HTMLSelectElement>('[aria-label="Choose guitar key and capo"]')!;
+    await act(async () => { key.value = 'G:5'; key.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(container.querySelector('[data-testid="harmony-playback"]')?.getAttribute('data-transpose')).toBe('10');
+    await act(async () => parts.click());
+    expect(container.querySelector('[data-testid="harmony-playback"]')).toBeNull();
+  } finally { act(() => root.unmount()); vi.unstubAllGlobals(); vi.clearAllMocks(); }
+});
+
+
+it('keeps uploaded vocal parts in the saved sounding key when a capo is configured', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  vi.mocked(getPresentationLiveState).mockResolvedValue({ plan_id: 'plan', index: 0, worship_coupled: false, plan_item_id: 'item', slide_offset: 0 } as Awaited<ReturnType<typeof getPresentationLiveState>>);
+  const song = { id: 'song', title: 'Capo carol', lyrics: '[V1]\nSing', sequence: 'V1', chords: serializeChordChart({ ...createEmptyChordChart(), absoluteKey: 'F#', capoKey: 'E', capo: 2 }), harmony: { revision: 'r1', title: 'Carol', parts: ['Soprano'], duration: 10, source: null } } as Song;
+  const plan = { id: 'plan', items: [{ id: 'item', item_type: 'song', song_id: 'song', sequence: '1', title: song.title }] } as PlanDetail;
+  const container = document.createElement('div'), mount = document.createElement('div'), toolbar = document.createElement('div');
+  container.append(mount, toolbar); const root = createRoot(mount);
+  try {
+    await act(async () => root.render(<MusicianLiveView canUseMusic plan={plan} songs={[song]} topbarSlot={toolbar} onEditSong={() => {}} onExit={() => {}} />));
+    expect(container.querySelector<HTMLSelectElement>('[aria-label="Choose guitar key and capo"]')?.value).toBe('E:2');
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Vocal parts"]')!.click());
+    expect(container.querySelector('[data-testid="harmony-playback"]')?.getAttribute('data-key')).toBe('F#');
+    expect(container.querySelector('[data-testid="harmony-playback"]')?.getAttribute('data-transpose')).toBe('0');
+  } finally { act(() => root.unmount()); vi.unstubAllGlobals(); vi.clearAllMocks(); }
 });

@@ -1978,7 +1978,7 @@ export function WorshipBuilderView({ active = true, canUseMixer = false, isAdmin
           {(worshipVisible, workspaceMenu, split) => <MusicianLiveView
             singlePage={split}
             workspaceMenu={workspaceMenu}
-            keyboardActive={active && worshipVisible}
+            keyboardActive={active && worshipVisible && !editingSong}
             canControlAudio={canAccessAdminTools}
             canAdminStopMusicTiming={isAdmin}
             canUseMusic

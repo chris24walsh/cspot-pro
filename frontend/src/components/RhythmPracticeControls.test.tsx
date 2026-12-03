@@ -41,3 +41,18 @@ it("starts combined playback from bar chords, stops on unmount, and downloads MI
     expect(players[0].stop).toHaveBeenCalledOnce();
   } finally { container.remove(); }
 });
+
+it("stops the other local practice player when starting a new preview", async () => {
+  const rhythm: SongRhythm = { numerator: 4, denominator: 4, bpm: 100, patterns: [], notes: "", arrangements: [{ section: "Default", chart: "C | G" }] };
+  const container = document.createElement("div");
+  const root = createRoot(container);
+  try {
+    await act(async () => root.render(<><div data-player="one"><RhythmPracticeControls rhythm={rhythm} /></div><div data-player="two"><RhythmPracticeControls rhythm={rhythm} /></div></>));
+    const first = container.querySelector('[data-player="one"]')!, second = container.querySelector('[data-player="two"]')!;
+    await act(async () => first.querySelector<HTMLButtonElement>('[aria-label="Listen to whole song chords and strum"]')!.click());
+    await act(async () => second.querySelector<HTMLButtonElement>('[aria-label="Listen to whole song chords and strum"]')!.click());
+    expect(players[0].stop).toHaveBeenCalledOnce();
+    expect(first.querySelector('[aria-label="Stop practice playback"]')).toBeNull();
+    expect(second.querySelector('[aria-label="Stop practice playback"]')).not.toBeNull();
+  } finally { act(() => root.unmount()); }
+});
