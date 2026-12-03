@@ -56,7 +56,7 @@ export function SongHarmonyEditor({ song, active, canEdit, songKey, onChange, on
       }} />}
     {loading && <p role="status">Loading saved vocal parts…</p>}
     {error && <p role="alert">{error}</p>}
-    {arrangement ? <>
+    {arrangement ? <fieldset className="harmony-editor-fields" disabled={loading || importing}>
       <div className="harmony-arrangement-header">{canEdit ? <label>Arrangement <input aria-label="Arrangement title" maxLength={220} value={arrangement.title} onChange={event => change({ ...arrangement, title: event.target.value })} /></label> : <strong>{arrangement.title}</strong>}
         {canEdit && <button type="button" disabled={importing} onClick={() => { setArrangement(null); setRecognition(null); setReviewing(false); onChange(null); }}><Trash2 size={15} aria-hidden="true" />Remove arrangement</button>}
       </div>
@@ -66,8 +66,8 @@ export function SongHarmonyEditor({ song, active, canEdit, songKey, onChange, on
         <option value="">Unknown · follow song transposition</option>{MUSICAL_KEYS.map(key => <option key={key} value={key}>{key}</option>)}
       </select><small>The key of the uploaded notes, used to align playback with the song key.</small></label>}
       {!recognition && arrangement.warnings?.map((message, index) => <p role="status" key={index}>{message}</p>)}
-      <HarmonyPlayer key={arrangement.source_job_id ?? arrangement.revision ?? "draft"} arrangement={arrangement} active={active && !importing} songKey={songKey} onChange={canEdit ? change : undefined} />
-    </> : !loading && <p>No vocal arrangement saved for this song.</p>}
+      <HarmonyPlayer key={arrangement.source_job_id ?? arrangement.revision ?? "draft"} arrangement={arrangement} active={active && !importing && !loading} songKey={songKey} onChange={canEdit ? change : undefined} />
+    </fieldset> : !loading && <p>No vocal arrangement saved for this song.</p>}
   </section>;
 }
 
