@@ -4,6 +4,8 @@ from pydantic import BaseModel, Field, model_validator
 
 
 class HarmonyNote(BaseModel):
+    beat: float | None = Field(default=None, ge=0, le=100_000, allow_inf_nan=False)
+    duration_beats: float | None = Field(default=None, gt=0, le=100_000, allow_inf_nan=False)
     time: float = Field(ge=0, le=3600, allow_inf_nan=False)
     duration: float = Field(gt=0, le=3600, allow_inf_nan=False)
     midi: int = Field(ge=0, le=127, strict=True)
@@ -16,6 +18,8 @@ class HarmonyPart(BaseModel):
 
 
 class HarmonyArrangement(BaseModel):
+    source_bpm: float | None = Field(default=None, gt=0, le=1000, allow_inf_nan=False)
+    start_beat: float = Field(default=0, ge=0, le=100_000, allow_inf_nan=False)
     source_key: Literal["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"] | None = (
         None
     )

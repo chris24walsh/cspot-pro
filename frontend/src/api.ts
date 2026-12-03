@@ -1381,6 +1381,10 @@ export async function getWorshipSongUsage(): Promise<WorshipSongUsage[]> {
 
 export type SongSave = Omit<Song, "id" | "lyrics_status" | "harmony"> & { harmony_arrangement?: HarmonyArrangement | null };
 
+export async function getSongHarmony(songId: string): Promise<HarmonyArrangement> {
+  return getJson<HarmonyArrangement>(`/api/v1/music/songs/${songId}/harmony`);
+}
+
 export async function createSong(payload: SongSave): Promise<Song> {
   return sendJson<Song>("/api/v1/music/songs", "POST", payload);
 }

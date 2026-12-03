@@ -46,8 +46,6 @@
 .harmony-score-key { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin: .5rem 0; }
 .harmony-transpose { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .5rem 0; }
 .harmony-transpose small { flex-basis: 100%; }
-.musician-harmony-panel { flex: 0 0 auto; padding: .5rem .75rem; border-bottom: 1px solid #8885; max-height: 45vh; overflow-y: auto; }
-.musician-harmony-panel > strong { font-size: .8rem; }
 .musician-harmony-panel .harmony-transport { margin: .3rem 0; gap: .4rem; }
 .musician-harmony-panel .harmony-hint { margin: .3rem 0; }
 .harmony-song-editor { max-width: none; padding: 0; }

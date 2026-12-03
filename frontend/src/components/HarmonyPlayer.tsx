@@ -1,5 +1,7 @@
+import { rhythmQuarterBpm } from "../musicPractice";
+import type { SongRhythm } from "../songRhythm";
 import { Music2, Play, Square } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as Tone from "tone";
 import { transposeChordSymbol } from "../chordSheet";
 import { harmonyTranspose } from "../harmonyTransposition";
@@ -12,13 +14,23 @@ export function harmonyPartVolumes(count: number, mix: Exclude<Mix, "custom">, s
   return Array.from({ length: count }, (_, index) => mix === "all" ? 80 : index === selected ? 100 : mix === "highlight" ? 25 : 0);
 }
 
-export function HarmonyPlayer({ arrangement, active, onChange, songKey, songTranspose = 0 }: {
+export function HarmonyPlayer({ arrangement: sourceArrangement, rhythm, active, onChange, songKey, songTranspose = 0 }: {
+  rhythm?: SongRhythm | null;
   songKey?: string | null;
   songTranspose?: number;
   arrangement: HarmonyArrangement;
   active: boolean;
   onChange?: (arrangement: HarmonyArrangement) => void;
 }) {
+  const arrangement = useMemo(() => {
+    if (!rhythm) return sourceArrangement;
+    const bpm = rhythmQuarterBpm(rhythm);
+    const parts = sourceArrangement.parts.map(part => ({ ...part, notes: part.notes.map(note => ({ ...note,
+      time: (note.beat ?? note.time * (sourceArrangement.source_bpm ?? 120) / 60) * 60 / bpm,
+      duration: (note.duration_beats ?? note.duration * (sourceArrangement.source_bpm ?? 120) / 60) * 60 / bpm,
+    })) }));
+    return { ...sourceArrangement, parts, duration: Math.max(...parts.flatMap(part => part.notes.map(note => note.time + note.duration))) };
+  }, [sourceArrangement, rhythm]);
   const [volumes, setVolumes] = useState<number[]>(() => harmonyPartVolumes(arrangement.parts.length, "all", 0));
   const [followKey, setFollowKey] = useState(arrangement.follow_song_key ?? true);
   const [offset, setOffset] = useState(arrangement.transpose_offset ?? 0);
@@ -28,6 +40,7 @@ export function HarmonyPlayer({ arrangement, active, onChange, songKey, songTran
   const [tempo, setTempo] = useState(100);
   const [start, setStart] = useState(0);
   const [end, setEnd] = useState(arrangement.duration);
+  useEffect(() => { stop(); setEnd(arrangement.duration); setStart(0); }, [rhythm?.bpm, rhythm?.numerator, rhythm?.denominator]);
   const [loop, setLoop] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [position, setPosition] = useState(0);
@@ -121,18 +134,18 @@ export function HarmonyPlayer({ arrangement, active, onChange, songKey, songTran
     <details className="harmony-playback-settings" open={Boolean(onChange)}>
       <summary><Music2 size={15} aria-hidden="true" />Playback settings</summary>
       <div className="harmony-transpose">
-        <label><input type="checkbox" checked={followKey} onChange={event => { const follow = event.target.checked; setFollowKey(follow); onChange?.({ ...arrangement, follow_song_key: follow, transpose_offset: offset }); }} />Follow song key</label>
-        <label>Extra transpose <input aria-label="Vocal transpose offset" type="number" min="-24" max="24" step="1" value={offset} onChange={event => { const value = Math.max(-24, Math.min(24, Math.round(Number(event.target.value)))); setOffset(value); onChange?.({ ...arrangement, follow_song_key: followKey, transpose_offset: value }); }} /> semitones</label>
+        <label><input type="checkbox" checked={followKey} onChange={event => { const follow = event.target.checked; setFollowKey(follow); onChange?.({ ...sourceArrangement, follow_song_key: follow, transpose_offset: offset }); }} />Follow song key</label>
+        <label>Extra transpose <input aria-label="Vocal transpose offset" type="number" min="-24" max="24" step="1" value={offset} onChange={event => { const value = Math.max(-24, Math.min(24, Math.round(Number(event.target.value)))); setOffset(value); onChange?.({ ...sourceArrangement, follow_song_key: followKey, transpose_offset: value }); }} /> semitones</label>
         <small>{songKey ? `Song key ${transposeChordSymbol(songKey, songTranspose)}` : "Song key not set"} · score {arrangement.source_key ?? "key not set"} · playback {pitchShift > 0 ? "+" : ""}{pitchShift} semitones</small>
       </div>
-      <label className="harmony-tempo">Speed {tempo}% <input aria-label="Vocal playback speed" type="range" min="50" max="150" step="5" value={tempo} onChange={event => { stop(); setTempo(Number(event.target.value)); }} /></label>
+      <label className="harmony-tempo">Speed {tempo}% {rhythm ? `· ${rhythm.bpm} BPM` : ""} <input aria-label="Vocal playback speed" type="range" min="50" max="150" step="5" value={tempo} onChange={event => { stop(); setTempo(Number(event.target.value)); }} /></label>
       <fieldset><legend>Practice section</legend>
         <label>Start <input aria-label="Vocal loop start" type="number" min="0" max={Math.max(0, end - 0.01)} step="0.1" value={Number(start.toFixed(2))} onChange={event => changeRange(Math.max(0, Math.min(end - 0.01, Number(event.target.value))), end)} /> seconds</label>
         <label>End <input aria-label="Vocal loop end" type="number" min={start + 0.01} max={arrangement.duration} step="0.1" value={Number(end.toFixed(2))} onChange={event => changeRange(start, Math.max(start + 0.01, Math.min(arrangement.duration, Number(event.target.value))))} /> seconds</label>
         <label><input type="checkbox" checked={loop} onChange={event => { stop(); setLoop(event.target.checked); }} />Loop section</label>
       </fieldset>
       {arrangement.parts.map((part, index) => <div className="harmony-part" key={index}>
-        {onChange ? <label className="harmony-part-name">Part {index + 1}<input type="text" aria-label={`Part ${index + 1} name`} maxLength={60} value={part.name} onChange={event => onChange({ ...arrangement, parts: arrangement.parts.map((entry, i) => i === index ? { ...entry, name: event.target.value } : entry) })} /></label> : <strong>{part.name}</strong>}
+        {onChange ? <label className="harmony-part-name">Part {index + 1}<input type="text" aria-label={`Part ${index + 1} name`} maxLength={60} value={part.name} onChange={event => onChange({ ...sourceArrangement, parts: sourceArrangement.parts.map((entry, i) => i === index ? { ...entry, name: event.target.value } : entry) })} /></label> : <strong>{part.name}</strong>}
         <label>Volume <input type="range" min="0" max="100" value={volumes[index]} aria-label={`${part.name || `Part ${index + 1}`} volume`} onChange={event => { setMix("custom"); setVolumes(current => current.map((value, i) => i === index ? Number(event.target.value) : value)); }} />{volumes[index]}%</label>
       </div>)}
       <p className="harmony-hint">Key, speed and loop changes stop playback. Part and volume changes apply while playing.</p>

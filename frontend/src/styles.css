@@ -3256,6 +3256,22 @@ h3 {
   padding: 0;
 }
 
+/* Parts and messages share the lyrics cell; only navigation is a grid sibling.
+   This also keeps the landscape side rail from receiving optional panels. */
+.musician-live-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.musician-live-content > .musician-live-stage { flex: 1 1 0; }
+.musician-live-content > .form-message { flex: 0 0 auto; margin: 0; padding: 4px 8px; }
+.musician-harmony-slot { flex: 0 0 auto; max-height: 45vh; overflow-y: auto; }
+.musician-harmony-panel { padding: .5rem .75rem; border-bottom: 1px solid #8885; }
+.musician-harmony-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.musician-harmony-heading > strong { font-size: .8rem; }
+
 .slide-key-capture {
   border: 0;
   clip: rect(0 0 0 0);
@@ -12880,18 +12896,12 @@ button.musician-page {
     min-height: 42px;
   }
 
-  .shell.is-mobile-device .musician-reader-mode-pages .musician-live-stage {
+  .shell.is-mobile-device .musician-reader-mode-pages .musician-live-content {
     grid-column: 2;
     grid-row: 1;
   }
 
-  .shell.is-mobile-device .musician-reader-mode-pages > .form-message {
-    left: calc(var(--worship-live-side-nav-width) + 8px);
-    position: absolute;
-    right: 8px;
-    top: 8px;
-    z-index: 4;
-  }
+
 }
 
 /* Portrait toolbars use icon-only actions on both phones and tablets. Controls

@@ -1,21 +1,25 @@
-import { Footprints, Guitar, Play, Square, Timer, Volume2, VolumeX } from 'lucide-react';
+import { Footprints, Guitar, Music2, Play, Square, Timer, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { transposeChordSymbol, type ChordAnnotation } from '../chordSheet';
 import { performanceBarLength, buildPracticePerformance, PracticeAudioPlayer, PracticeSilentPlayer, MIDI_PPQ, type PracticeBar } from '../musicPractice';
 import { liveJumpStart, lyricPageStart, timelineWithEntry, lyricCursorAt, lyricPlaybackBars, timedPracticeBars, type LyricBar, type LyricCursor } from '../lyricTiming';
 import { worshipSequenceBlocks } from '../worshipText';
+import type { HarmonyArrangement } from '../harmonyImport';
+import { addHarmonyToPerformance, barQuarterLength, harmonyVolumes, vocalPracticeBars, type VocalPlayback } from '../harmonyPlayback';
 import { usePracticeAudioClaim } from '../usePracticeAudioClaim';
 import { usePedalKeyboard } from '../usePedalKeyboard';
 import { CompactControlMenu } from './CompactControlMenu';
 import type { SongRhythm } from '../songRhythm';
 import type { ScheduledOwnerReseat } from './useSharedMusicTiming';
 
-type PlayMode = "metronome" | "midi" | "midi-only" | "silent";
+type PlayMode = "metronome" | "midi" | "midi-only" | "silent" | "vocal" | "vocal-click";
+const vocalMode = (mode: PlayMode | null) => mode === "vocal" || mode === "vocal-click";
 type StartPosition = { occurrence: number; lineStart: number; lineEnd: number };
 
-export interface MusicTimingProgress { barDurationsMs?: number[]; startIndex: number; position: number; barDurationMs: number; totalBars: number; introBars?: number; introChord?: string; introCountIn?: boolean; firstBarStop?: number }
+export interface MusicTimingProgress { loop?: boolean; barDurationsMs?: number[]; startIndex: number; position: number; barDurationMs: number; totalBars: number; introBars?: number; introChord?: string; introCountIn?: boolean; firstBarStop?: number }
 
-export function LyricMusicControls({ rhythm, lyrics, sequence, annotations, bars, transpose = 0, onCursor, onStarted, canPractice = true, backing, startAt, onTiming, jumpRevision = 0, onJumpPending, onJumpCommitted, onManualReseat, onPedalNavigate, onSaveIntroBars, onRestoreKeyboardCapture, rootChord, sharedReseat, stopRevision = 0 }: {
+export function LyricMusicControls({ rhythm, lyrics, sequence, annotations, bars, transpose = 0, onCursor, onStarted, canPractice = true, backing, startAt, onTiming, jumpRevision = 0, onJumpPending, onJumpCommitted, onManualReseat, onPedalNavigate, onSaveIntroBars, onRestoreKeyboardCapture, rootChord, sharedReseat, stopRevision = 0, vocal, active = true }: {
+  vocal?: VocalPlayback; active?: boolean;
   rootChord?: string;
   onRestoreKeyboardCapture?: () => void;
   sharedReseat?: ScheduledOwnerReseat | null;
@@ -99,7 +103,10 @@ export function LyricMusicControls({ rhythm, lyrics, sequence, annotations, bars
   });
   const [playing, setPlaying] = useState(false), [error, setError] = useState<string | null>(null);
   const activeBars = useRef<{ bars: PracticeBar[]; position: number; transpose: number }>({ bars: [], position: -1, transpose: 0 });
-  const modeRef = useRef<"metronome" | "midi" | "midi-only" | "silent" | null>(null);
+  const modeRef = useRef<PlayMode | null>(null);
+  const vocalRef = useRef(vocal); vocalRef.current = vocal;
+  const vocalArrangement = useRef<HarmonyArrangement | null>(null);
+  const listenGeneration = useRef(0);
   const readyRef = useRef<Promise<void>>(Promise.resolve());
   const handledJump = useRef(jumpRevision);
   const [jumpPending, setJumpPending] = useState(false);
@@ -110,8 +117,16 @@ export function LyricMusicControls({ rhythm, lyrics, sequence, annotations, bars
   const timingCallback = useRef(onTiming); timingCallback.current = onTiming;
   const callback = useRef(onCursor); callback.current = onCursor;
   const timeline = useMemo(() => lyricPlaybackBars(lyrics, sequence, bars), [lyrics, sequence, bars]);
-  const signature = JSON.stringify([{ ...rhythm, visual_beats: undefined }, lyrics, sequence, annotations, transpose, canPractice]);
-  function stop() { modeRef.current = null; setJumpPending(false); pendingCallback.current?.(false); const player = playerRef.current; playerRef.current = null; player?.stop(); setPlaying(false); callback.current(null); timingCallback.current?.(null); }
+  const signature = JSON.stringify([{ ...rhythm, visual_beats: undefined }, lyrics, sequence, annotations, transpose, canPractice, vocal?.songId, vocal?.revision]);
+  function stop() { listenGeneration.current++; modeRef.current = null; setJumpPending(false); pendingCallback.current?.(false); const player = playerRef.current; playerRef.current = null; player?.stop(); setPlaying(false); callback.current(null); timingCallback.current?.(null); }
+  useEffect(() => { if (!active) stop(); }, [active]);
+  useEffect(() => {
+    if (vocalMode(modeRef.current) && playerRef.current && "setPartVolumes" in playerRef.current && vocal) {
+      playerRef.current.setPartVolumes(harmonyVolumes(vocalArrangement.current?.parts.length ?? 0, vocal.settings.mix, vocal.settings.selected, vocal.settings.volumes));
+    }
+  }, [vocal?.settings.mix, vocal?.settings.selected, JSON.stringify(vocal?.settings.volumes)]);
+  useEffect(() => { if (vocalMode(modeRef.current)) stop(); }, [vocal?.songKey, vocal?.transpose, vocal?.settings.follow, vocal?.settings.offset, vocal?.settings.loop, vocal?.settings.loopStart, vocal?.settings.loopEnd]);
+  useEffect(() => { if (vocal?.request) void listen("vocal"); }, [vocal?.request]);
   const claimAudio = usePracticeAudioClaim(() => { if (playerRef.current || modeRef.current) stop(); });
   useEffect(() => {
     const hide = () => { if (document.hidden) stop(); };
@@ -139,6 +154,7 @@ export function LyricMusicControls({ rhythm, lyrics, sequence, annotations, bars
     const requested = playerRef.current;
     const mode = modeRef.current;
     if (!requested || !mode) { pendingCallback.current?.(false); return; }
+    if (vocalMode(mode) && !timeline.length) { pendingCallback.current?.(false); commitCallback.current?.(); return; }
     const revision = jumpToken;
     const committed = commitCallback.current;
     setJumpPending(true); pendingCallback.current?.(true);
@@ -157,8 +173,15 @@ export function LyricMusicControls({ rhythm, lyrics, sequence, annotations, bars
         const changes = oldBars.bars.slice(0, Math.max(0, Math.floor(oldBars.position) + 1)).flatMap(bar => bar.chords).filter(change => change.chord);
         const previous = changes[changes.length - 1]?.chord;
         const initialChord = (mode === "midi" || mode === "midi-only") && previous ? transposeChordSymbol(previous, oldBars.transpose - transpose) : "";
-        const practiceBars = timedPracticeBars(lyrics, jumpTimeline.slice(index), annotations, rhythm.numerator, initialChord);
-        const music = buildPracticePerformance(rhythm, { mode: "song", countIn: false, metronome: mode !== "silent" && mode !== "midi-only", metronomeDuringRests: true, chords: (mode === "midi" || mode === "midi-only"), finish: (mode === "midi" || mode === "midi-only"), transpose, bars: practiceBars });
+        const endBar = vocalMode(mode) && vocalRef.current?.settings.loop ? vocalRef.current.settings.loopEnd ?? jumpTimeline.length : jumpTimeline.length;
+        const practiceBars = timedPracticeBars(lyrics, jumpTimeline.slice(index, endBar), annotations, rhythm.numerator, initialChord);
+        let music = buildPracticePerformance(rhythm, { mode: "song", countIn: false, metronome: mode !== "silent" && mode !== "midi-only" && mode !== "vocal", metronomeDuringRests: true, chords: (mode === "midi" || mode === "midi-only"), finish: (mode === "midi" || mode === "midi-only"), transpose, bars: practiceBars });
+        if (vocalMode(mode) && vocalRef.current && vocalArrangement.current) {
+          const all = timedPracticeBars(lyrics, timeline, annotations, rhythm.numerator);
+          const sourceBeat = all.slice(0, index).reduce((sum, bar) => sum + barQuarterLength(bar, rhythm), 0)
+            + barQuarterLength(all[index], rhythm) - barQuarterLength(practiceBars[0], rhythm);
+          music = addHarmonyToPerformance(music, vocalArrangement.current, { sourceBeat, introBars: 0, ...vocalRef.current });
+        }
         await readyRef.current;
         if (playerRef.current !== requested || handledToken.current !== revision) return;
         const effectiveAt = sharedReseat?.effectiveAt ?? (await manualReseatCallback.current?.()) ?? undefined;
@@ -183,37 +206,59 @@ export function LyricMusicControls({ rhythm, lyrics, sequence, annotations, bars
   async function listen(mode: PlayMode, destination = startAt) {
     claimAudio();
     if (playing) { stop(); return; }
-    if (!rhythm || !canPractice) return;
+    if (!active || !canPractice || !rhythm && !vocalMode(mode)) return;
     if (backing?.playing) await backing.toggle();
+    const attempt = ++listenGeneration.current;
     let player: PracticeAudioPlayer | PracticeSilentPlayer | null = null;
     try {
       setError(null);
-      if (!timeline.length) throw new Error('Place bar boundaries in the chord editor to follow the lyrics.');
-      // Capture the selected page once; automatic page turns must not restart playback.
-      const startIndex = destination ? lyricPageStart(timeline, destination).index : 0;
-      if (startIndex < 0) throw new Error('Place a bar boundary on this slide to start playback here.');
-      const missing = worshipSequenceBlocks(lyrics, sequence).find((_block, occurrence) => occurrence >= (destination?.occurrence ?? 0) && !timeline.some(bar => bar.occurrence === occurrence || bar.stopOccurrences?.includes(occurrence)));
-      if (missing) throw new Error(`Place bar boundaries for ${missing.label} before following the whole song.`);
-      const practiceBars = timedPracticeBars(lyrics, timeline.slice(startIndex), annotations, rhythm.numerator);
-      const introBars = rhythm.intro_bars ?? 2;
-      const openingChord = timedPracticeBars(lyrics, timeline, annotations, rhythm.numerator)
-        .flatMap(bar => bar.chords).find(change => change.chord)?.chord || rootChord || '';
+      let arrangement: HarmonyArrangement | null = null;
+      if (vocalMode(mode)) {
+        if (!vocalRef.current) throw new Error("No vocal arrangement is saved for this song.");
+        vocalRef.current.onOpen?.();
+        player = new PracticeAudioPlayer(); playerRef.current = player; modeRef.current = mode;
+        const loaded = await Promise.all([player.prepare(), vocalRef.current.load()]);
+        arrangement = loaded[1]; vocalArrangement.current = arrangement;
+        if (attempt !== listenGeneration.current) return;
+      }
+      const meter = rhythm ?? { numerator: 4, denominator: 4 as const, bpm: arrangement?.source_bpm ?? 120, patterns: [], notes: "", intro_bars: 0 };
+      const guided = timeline.length > 0;
+      if (!guided && !arrangement) throw new Error('Place bar boundaries in the chord editor to follow the lyrics.');
+      const allBars = guided ? timedPracticeBars(lyrics, timeline, annotations, meter.numerator) : vocalPracticeBars(arrangement!, meter);
+      const settings = vocalMode(mode) ? vocalRef.current?.settings : undefined;
+      const startIndex = settings?.loop ? Math.max(0, settings.loopStart - 1) : guided && destination ? lyricPageStart(timeline, destination).index : 0;
+      const endIndex = settings?.loop ? Math.min(allBars.length, settings.loopEnd ?? allBars.length) : allBars.length;
+      if (startIndex < 0 || startIndex >= endIndex) throw new Error('Choose a valid song bar or vocal loop range.');
+      if (guided) {
+        const missing = worshipSequenceBlocks(lyrics, sequence).find((_block, occurrence) => occurrence >= (destination?.occurrence ?? 0) && !timeline.some(bar => bar.occurrence === occurrence || bar.stopOccurrences?.includes(occurrence)));
+        if (missing) throw new Error(`Place bar boundaries for ${missing.label} before following the whole song.`);
+      }
+      const practiceBars = guided ? timedPracticeBars(lyrics, timeline.slice(startIndex, endIndex), annotations, meter.numerator) : allBars.slice(startIndex, endIndex);
+      const introBars = meter.intro_bars ?? 2;
+      const openingChord = allBars.flatMap(bar => bar.chords).find(change => change.chord)?.chord || rootChord || '';
       const performanceBars: PracticeBar[] = [
         ...Array.from({ length: introBars }, (_, patternBar) => ({ section: practiceBars[0]?.section ?? 'Default', patternBar, chords: [{ beat: 1, chord: openingChord }] })),
         ...practiceBars,
       ];
-      const performance = buildPracticePerformance(rhythm, { mode: 'song', countIn: mode !== 'silent', countInBars: 1, metronomeLeadIn: mode === 'midi-only', metronome: mode !== "silent" && mode !== "midi-only", chords: (mode === "midi" || mode === "midi-only"), finish: (mode === "midi" || mode === "midi-only"), transpose, bars: performanceBars });
-      player = mode === "silent" ? new PracticeSilentPlayer() : new PracticeAudioPlayer(); const requested = player; playerRef.current = player; modeRef.current = mode; setPlaying(true); onStarted?.();
+      let performance = buildPracticePerformance(meter, { mode: 'song', countIn: mode !== 'silent', countInBars: 1, metronomeLeadIn: mode === 'midi-only' || mode === 'vocal', metronome: mode !== 'silent' && mode !== 'midi-only' && mode !== 'vocal', chords: mode === 'midi' || mode === 'midi-only', finish: mode === 'midi' || mode === 'midi-only', transpose, bars: performanceBars });
+      if (arrangement && vocalRef.current) {
+        performance = addHarmonyToPerformance(performance, arrangement, { sourceBeat: allBars.slice(0, startIndex).reduce((sum, bar) => sum + barQuarterLength(bar, meter), 0), introBars, ...vocalRef.current });
+      }
+      player ??= mode === 'silent' ? new PracticeSilentPlayer() : new PracticeAudioPlayer();
+      const requested = player; playerRef.current = player; modeRef.current = mode;
+      if (vocalMode(mode) && vocalRef.current && 'setPartVolumes' in player) player.setPartVolumes(harmonyVolumes(arrangement!.parts.length, vocalRef.current.settings.mix, vocalRef.current.settings.selected, vocalRef.current.settings.volumes));
+      setPlaying(true); onStarted?.();
       currentBar.current = startIndex; currentPosition.current = startIndex - 1;
       activeBars.current = { bars: performanceBars, position: -1, transpose };
-      readyRef.current = player.play(performance, false, () => {}, () => { if (playerRef.current === requested) { playerRef.current = null; modeRef.current = null; setPlaying(false); setJumpPending(false); pendingCallback.current?.(false); callback.current(null); timingCallback.current?.(null); } }, position => {
-        if (playerRef.current === requested) {
-          const lyricPosition = position - introBars;
-          trackPosition(lyricPosition < 0 ? -1 : lyricPosition + startIndex);
-          activeBars.current = { bars: performanceBars, position, transpose };
-          callback.current(lyricPosition < 0 ? null : lyricCursorAt(lyrics, timeline, lyricPosition + startIndex, rhythm.numerator, rhythm.denominator));
-          timingCallback.current?.({ startIndex, position: lyricPosition, barDurationMs: (lyricPosition < 0 ? performance.barTicks : performanceBarLength(performance, Math.floor(position))) / MIDI_PPQ * 60_000 / performance.quarterBpm, barDurationsMs: practiceBars.map((_, i) => performanceBarLength(performance, i + introBars) / MIDI_PPQ * 60_000 / performance.quarterBpm), totalBars: practiceBars.length, introBars, introChord: openingChord ? transposeChordSymbol(openingChord, transpose) : undefined, introCountIn: true });
-        }
+      readyRef.current = player.play(performance, Boolean(settings?.loop), () => {}, () => {
+        if (playerRef.current === requested) { playerRef.current = null; modeRef.current = null; setPlaying(false); setJumpPending(false); pendingCallback.current?.(false); callback.current(null); timingCallback.current?.(null); }
+      }, position => {
+        if (playerRef.current !== requested) return;
+        const lyricPosition = position - introBars;
+        trackPosition(lyricPosition < 0 ? -1 : lyricPosition + startIndex);
+        activeBars.current = { bars: performanceBars, position, transpose };
+        callback.current(!guided || lyricPosition < 0 ? null : lyricCursorAt(lyrics, timeline, lyricPosition + startIndex, meter.numerator, meter.denominator));
+        timingCallback.current?.({ loop: Boolean(settings?.loop), startIndex, position: lyricPosition, barDurationMs: (lyricPosition < 0 ? performance.barTicks : performanceBarLength(performance, Math.floor(position))) / MIDI_PPQ * 60_000 / performance.quarterBpm, barDurationsMs: practiceBars.map((_, i) => performanceBarLength(performance, i + introBars) / MIDI_PPQ * 60_000 / performance.quarterBpm), totalBars: practiceBars.length, introBars, introChord: openingChord ? transposeChordSymbol(openingChord, transpose) : undefined, introCountIn: true });
       });
       await readyRef.current;
     } catch (cause) { if (player && playerRef.current !== player) return; stop(); setError(cause instanceof Error ? cause.message : 'Could not start playback.'); }
@@ -247,6 +292,10 @@ export function LyricMusicControls({ rhythm, lyrics, sequence, annotations, bars
           <button role="menuitem" disabled={!rhythm} onClick={() => { close(); selectMode("metronome"); }} type="button"><Timer size={16} aria-hidden="true" /><span>Click only<small>{rhythm ? `Steady beat · ${rhythm.bpm ?? 90} BPM` : 'Add song rhythm first'}</small></span></button>
           <button role="menuitem" disabled={!rhythm} onClick={() => { close(); selectMode("midi"); }} type="button"><Guitar size={16} aria-hidden="true" /><span>Guitar + click<small>Guitar chords + steady clicks · {startAt ? 'current slide' : 'song start'}</small></span></button>
           <button role="menuitem" disabled={!rhythm} onClick={() => { close(); selectMode("midi-only"); }} type="button"><Guitar size={16} aria-hidden="true" /><span>Guitar only<small>Click count-in · then guitar chords</small></span></button>
+          {vocal && <>
+            <button role="menuitem" onClick={() => { close(); selectMode("vocal"); }} type="button"><Music2 size={16} aria-hidden="true" /><span>Vocal parts<small>Selected mix · song tempo · current bar</small></span></button>
+            <button role="menuitem" onClick={() => { close(); selectMode("vocal-click"); }} type="button"><Music2 size={16} aria-hidden="true" /><span>Vocal parts + click<small>Selected mix + steady beat</small></span></button>
+          </>}
         </> : null}
         {backing ? <button role="menuitem" disabled={Boolean(backing.disabledReason)} title={backing.disabledReason} onClick={() => { close(); stop(); setError(null); void backing.toggle(); }} type="button"><Volume2 size={16} aria-hidden="true" /><span>Backing track<small>{backing.disabledReason ?? 'Service audio'}</small></span></button> : null}
       </>}

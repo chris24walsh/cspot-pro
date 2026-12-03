@@ -1,6 +1,7 @@
+import { useSongHarmony } from "../useSongHarmony";
 import { BookOpen, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Guitar, Link2, LogOut, Music2, Pencil, ListMusic, AudioLines, ScrollText, Unlink2 } from "lucide-react";
 import type { CSSProperties } from "react";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import {
@@ -580,7 +581,7 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
   const syncedIndex = worshipCoupled && remoteWorshipIndex >= 0 ? remoteWorshipIndex : boundedIndex(localIndex, slides.length);
   const sharedTiming = useSharedMusicTiming({
     planId: liveSyncPlanId, songId: playbackContext?.songId ?? null, itemId: playbackContext?.itemId ?? null,
-    enabled: canShareTiming && (bandSyncEnabled || worshipCoupled) && localPlaybackActive,
+    enabled: canShareTiming && (bandSyncEnabled || worshipCoupled) && localPlaybackActive && !localTiming?.loop,
     canReseat: canShareTiming, canAdminStop: canAdminStopMusicTiming, follow: followSharedTiming,
     onOwnerStop: () => { setLocalPlaybackActive(false); setLocalTiming(null); setOwnerReseatSelection(null); manualReseatRequestedRef.current = false; },
   });
@@ -647,7 +648,10 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
   const backingAudioAvailable = Boolean(liveSlide?.youtubeAudioUrl);
   const backingAudioPlaying = Boolean(backingAudioAvailable && liveState?.planItemId === liveItem?.id && liveState?.videoAction === "play");
   const [harmonyOpen, setHarmonyOpen] = useState(false);
+  const harmonyPanelId = useId();
   const liveSong = liveItem?.song_id ? songs.find((song) => song.id === liveItem.song_id) ?? null : null;
+  const harmony = useSongHarmony(liveSong, harmonyOpen);
+  const [vocalRequest, setVocalRequest] = useState(0);
   const chordChart = useMemo(
     () => parseChordChart(liveSong?.chords ?? null, liveSong?.lyrics ?? null).document,
     [liveSong?.chords, liveSong?.lyrics],
@@ -910,6 +914,7 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
   }
 
   async function publishWorshipSlide(nextIndex: number, navigationGeneration = navigationGenerationRef.current, automatic = false) {
+    if (automatic && localTiming?.loop) return;
     if (!automatic) manualScrollPaused.current = false;
     if (!automatic && localPlaybackActive && slides[nextIndex]?.itemType === "song") {
       manualReseatRequestedRef.current = true;
@@ -1552,6 +1557,8 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
           </>}
         </CompactControlMenu>
         {canUseMusic || canControlAudio ? <LyricMusicControls
+          active={keyboardActive}
+          vocal={liveSong?.harmony ? { songId: liveSong.id, revision: liveSong.harmony.revision, load: harmony.load, settings: harmony.settings, songKey: harmonySongKey(chordChart) ?? currentAbsoluteKey, transpose: harmonySongKey(chordChart) && currentAbsoluteKey ? semitoneDistance(harmonySongKey(chordChart)!, currentAbsoluteKey) : 0, request: vocalRequest, onOpen: () => setHarmonyOpen(true) } : undefined}
           rootChord={baseAbsoluteKey}
           onRestoreKeyboardCapture={restoreKeyboardCapture}
           onSaveIntroBars={onSaveRhythm && liveSong?.rhythm ? bars => onSaveRhythm(liveSong, { ...liveSong.rhythm!, intro_bars: bars }) : undefined}
@@ -1566,7 +1573,7 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
           transpose={currentAbsoluteKey ? semitoneDistance(baseAbsoluteKey, currentAbsoluteKey) : 0}
           canPractice={canUseMusic}
           onManualReseat={async () => {
-            if (!manualReseatRequestedRef.current) return null;
+            if (!manualReseatRequestedRef.current || localTiming?.loop) return null;
             manualReseatRequestedRef.current = false;
             if (!liveSong || !liveItem || !localPlaybackActive || !canShareTiming || !(bandSyncEnabled || worshipCoupled)) return null;
             const destination = resolveMusicTimingDestination(liveSong, liveItem.id, leadPageContext.occurrence >= 0 ? {
@@ -1590,11 +1597,11 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
             }
             if (ownerReseatSelection) setOwnerReseatSelection(null);
           }}
-          onTiming={timing => { setLocalPlaybackActive(Boolean(timing)); setLocalTiming(timing); sharedTiming.setLocalTiming(timing); }}
+          onTiming={timing => { setLocalPlaybackActive(Boolean(timing)); setLocalTiming(timing); sharedTiming.setLocalTiming(timing?.loop ? null : timing); }}
           onCursor={setMusicCursor}
           backing={canControlAudio ? { playing: backingAudioPlaying, disabledReason: !worshipCoupled ? 'Sync with the service first' : !backingAudioAvailable ? 'No backing track for this song' : undefined, toggle: toggleBackingAudio } : undefined}
         /> : null}
-        {canUseMusic && liveSong?.harmony && <button type="button" className={`musician-edit-button musician-harmony-button ${harmonyOpen ? "is-active" : ""}`} aria-label="Vocal parts" aria-pressed={harmonyOpen} title="Show vocal part playback" onClick={() => setHarmonyOpen(open => !open)}><Music2 size={16} aria-hidden="true" /><span className="musician-control-text">Parts</span></button>}
+        {canUseMusic && liveSong?.harmony && <button type="button" className={`musician-edit-button musician-harmony-button ${harmonyOpen ? "is-active" : ""}`} aria-label="Vocal parts" aria-controls={harmonyPanelId} aria-expanded={harmonyOpen} aria-pressed={harmonyOpen} title="Show vocal part playback" onClick={() => setHarmonyOpen(open => !open)}><Music2 size={16} aria-hidden="true" /><span className="musician-control-text">Parts</span></button>}
         {servicePlan ? <button aria-label={worshipSyncOverridden ? "Worship sync is enabled but the service view has moved outside worship" : worshipCoupled ? "Stop syncing Worship Live with service and move after worship" : "Sync Worship Live with service"} aria-pressed={worshipCoupled} className={`musician-service-couple-button ${worshipCoupled ? "is-active" : ""} ${worshipSyncOverridden ? "is-overridden" : ""}`} onClick={() => void toggleServiceCoupling()} title={worshipSyncOverridden ? "Service view moved outside worship. Change a worship slide to resync." : worshipCoupled ? "Stop syncing and go after worship" : "Sync with service"} type="button">{worshipCoupled ? <Unlink2 size={16} aria-hidden="true" /> : <Link2 size={16} aria-hidden="true" />}<span className="musician-control-text">Sync</span></button> : null}
         <button aria-label="Edit song" className="musician-edit-button" disabled={!liveSong} onClick={() => { if (liveSong) onEditSong(liveSong); }} title="Edit song" type="button"><Pencil size={16} aria-hidden="true" /><span className="musician-control-text">Edit</span></button>
         <button className="musician-fullscreen-button" onClick={onExit} type="button" aria-label="Exit live worship">
@@ -1667,11 +1674,12 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
         </button>
       </div>
 
-      {harmonyOpen && canUseMusic && liveSong?.harmony && <Suspense fallback={<p>Loading vocal parts…</p>}>
-        <SongHarmonyPlayback key={`${liveSong.id}:${liveSong.harmony.revision}`} song={liveSong} active={keyboardActive}
+      <div className="musician-live-content">
+      {harmonyOpen && canUseMusic && liveSong?.harmony && <div className="musician-harmony-slot" id={harmonyPanelId}><Suspense fallback={<p className="musician-harmony-panel" role="status">Loading vocal parts…</p>}>
+        <SongHarmonyPlayback key={`${liveSong.id}:${liveSong.harmony.revision}`} song={liveSong} active={keyboardActive} arrangement={harmony.arrangement} settings={harmony.settings} onSettingsChange={harmony.setSettings} error={harmony.error} barCount={remoteTimeline.length} onPlay={() => setVocalRequest(value => value + 1)} onClose={() => setHarmonyOpen(false)}
           songKey={harmonySongKey(chordChart) ?? currentAbsoluteKey}
           transpose={harmonySongKey(chordChart) && currentAbsoluteKey ? semitoneDistance(harmonySongKey(chordChart)!, currentAbsoluteKey) : 0} />
-      </Suspense>}
+      </Suspense></div>}
       {message ? <p className="form-message">{message}</p> : null}
 
       <div
@@ -1942,6 +1950,7 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
             <button aria-label="Next slide" className="musician-edge-nav is-next" disabled={liveIndex >= slides.length - 1} onClick={() => moveLive(1)} type="button"><ChevronRight aria-hidden="true" /></button>
           </>
         ) : null}
+      </div>
       </div>
     </section>
     </SlideKeyboardCaptureContext.Provider>

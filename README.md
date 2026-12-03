@@ -1112,3 +1112,5 @@ after 30 minutes. Saved source files and arrangements persist with the song.
 Migration `0081_song_harmony` adds summary and deferred note-data columns, so the
 song library does not download all MIDI notes. Back up the database together with
 `storage/uploads/harmony`. See [recognition operations](docs/harmony-practice.md).
+
+Worship Live vocal parts use the existing Play transport (Vocal parts or Vocal parts + click), song BPM and meter, count-in, intro and chart-bar navigation. The Parts panel controls solo/highlight/custom volumes, key following and bar-range loops; loops stay local rather than publishing a non-looping shared clock. Without lyric bar markers, MIDI beats provide a simple bar timeline. Imports retain MIDI beat positions and source tempo; older arrangements recover these from the saved source. Song edit offers MIDI lead-in beats to align score bar 1 with chart bar 1. The Parts panel scrolls within the live content area on small screens.

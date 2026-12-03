@@ -168,3 +168,18 @@ it('catches up a late shared reseat to its authoritative position instead of rep
     expect(lastPosition).toBeGreaterThan(0);
   } finally { now.mockRestore(); }
 });
+
+it('synthesizes vocal pitches without downloading guitar samples and loops after the lead-in', async () => {
+  const music = buildPracticePerformance(rhythm, { mode: 'song', countIn: true, metronome: false, chords: false });
+  music.notes = [{ tick: music.countInTicks, duration: 480, pitch: 69, velocity: 100, channel: 0, vocalPart: 0 }];
+  music.loopStartTicks = music.countInTicks;
+  const position = vi.fn();
+  await player.play(music, true, vi.fn(), vi.fn(), position);
+  expect(fetch).not.toHaveBeenCalled();
+  const context = instances[0];
+  context.currentTime = 2.08; vi.advanceTimersByTime(25);
+  expect(context.frequencies).toContain(440);
+  context.currentTime = 4.08; vi.advanceTimersByTime(25);
+  expect(position.mock.calls[position.mock.calls.length - 1]?.[0]).toBeCloseTo(0);
+  expect(context.close).not.toHaveBeenCalled();
+});

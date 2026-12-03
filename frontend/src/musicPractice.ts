@@ -7,8 +7,8 @@ import { worshipSequenceBlocks } from "./worshipText";
 export const MIDI_PPQ = 480;
 export interface BarChord { beat: number; chord: string }
 export interface PracticeBar { numerator?: number; denominator?: SongRhythm["denominator"]; pattern?: StrumPattern | null; exactTiming?: boolean; patternBar?: number; section: string; chords: BarChord[] }
-export interface PracticeNote { tick: number; duration: number; pitch: number; velocity: number; channel: number; finishing?: boolean; soft?: boolean }
-export interface PracticePerformance { barLengths?: number[]; barStarts?: number[]; notes: PracticeNote[]; bars: PracticeBar[]; barTicks: number; countInTicks: number; totalTicks: number; quarterBpm: number; numerator: number; denominator: number }
+export interface PracticeNote { tick: number; duration: number; pitch: number; velocity: number; channel: number; vocalPart?: number; finishing?: boolean; soft?: boolean }
+export interface PracticePerformance { loopStartTicks?: number; barLengths?: number[]; barStarts?: number[]; notes: PracticeNote[]; bars: PracticeBar[]; barTicks: number; countInTicks: number; totalTicks: number; quarterBpm: number; numerator: number; denominator: number }
 export function performanceBarLength(music: PracticePerformance, index: number): number {
   return music.barLengths?.[index] ?? music.barTicks;
 }
@@ -325,12 +325,16 @@ export class PracticeAudioPlayer {
   private cancelled = false;
   private onEnd: (() => void) | null = null;
 
-  async play(performance: PracticePerformance, loop: boolean, onProgress: (bar: number) => void, onEnd: () => void, onPosition?: (barPosition: number) => void) {
+  private partVolumes: number[] = [];
+  private partGains = new Map<number, GainNode>();
+  setPartVolumes(volumes: number[]) {
+    this.partVolumes = volumes;
+    for (const [part, gain] of this.partGains) gain.gain.value = Math.max(0, Math.min(1, (volumes[part] ?? 80) / 100));
+  }
+  async prepare() {
     const AudioConstructor = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioConstructor) throw new Error("Audio preview is unavailable in this browser. Download the MIDI file to listen in a music app.");
-    activePracticePlayer?.stop();
-    activePracticePlayer = this;
-    this.onEnd = onEnd;
+    if (this.context) return;
     this.context = new AudioConstructor();
     const context = this.context;
     // Start a source inside the tap itself, before resume or sample downloads
@@ -343,7 +347,16 @@ export class PracticeAudioPlayer {
     await audioStartup(context.resume());
     if (this.cancelled) return;
     if (context.state !== "running") throw new Error("The browser could not start audio. Tap Listen again, or download the MIDI file.");
-    let guitar = await audioStartup(loadGuitarSamples(context, performance.notes));
+  }
+
+  async play(performance: PracticePerformance, loop: boolean, onProgress: (bar: number) => void, onEnd: () => void, onPosition?: (barPosition: number) => void) {
+    if (activePracticePlayer !== this) activePracticePlayer?.stop();
+    activePracticePlayer = this;
+    this.onEnd = onEnd;
+    await this.prepare();
+    if (this.cancelled || !this.context) return;
+    const context = this.context;
+    let guitar = await audioStartup(loadGuitarSamples(context, performance.notes.filter(note => note.vocalPart === undefined)));
     if (this.cancelled) return;
     let secondsPerTick = 60 / performance.quarterBpm / MIDI_PPQ;
     let started = context.currentTime + 0.08;
@@ -360,10 +373,10 @@ export class PracticeAudioPlayer {
       const peak = note.velocity / 127 * (note.channel === 9 ? 0.3 : note.channel === 1 ? 0.24 : 0.5);
       const muted = note.channel === 1;
       const soundLength = note.channel === 9 ? 0.05 : muted ? Math.min(0.3, length) : length;
-      const source = note.channel === 9 ? context.createOscillator() : context.createBufferSource();
+      const source = note.channel === 9 || note.vocalPart !== undefined ? context.createOscillator() : context.createBufferSource();
       if ("frequency" in source) {
         source.type = "triangle";
-        source.frequency.setValueAtTime(note.pitch === 76 ? 1600 : 1100, at);
+        source.frequency.setValueAtTime(note.vocalPart !== undefined ? 440 * 2 ** ((note.pitch - 69) / 12) : note.pitch === 76 ? 1600 : 1100, at);
       } else {
         const sample = guitarSampleFor(note.pitch, muted);
         const recording = guitar.get(sample.key)!;
@@ -375,7 +388,16 @@ export class PracticeAudioPlayer {
       gain.gain.exponentialRampToValueAtTime(peak, at + (muted ? Math.min(0.012, soundLength * 0.25) : 0.003));
       if (note.channel !== 9) gain.gain.exponentialRampToValueAtTime(peak * (note.finishing ? 0.35 : muted ? 0.65 : 0.8), at + (note.finishing ? Math.min(0.6, soundLength * 0.2) : muted ? soundLength * 0.35 : Math.max(0.004, soundLength - 0.025)));
       gain.gain.exponentialRampToValueAtTime(0.0001, at + soundLength);
-      source.connect(gain); gain.connect(master);
+      source.connect(gain);
+      if (note.vocalPart !== undefined) {
+        let partGain = this.partGains.get(note.vocalPart);
+        if (!partGain) {
+          partGain = context.createGain();
+          partGain.gain.value = (this.partVolumes[note.vocalPart] ?? 80) / 100;
+          partGain.connect(master); this.partGains.set(note.vocalPart, partGain);
+        }
+        gain.connect(partGain);
+      } else gain.connect(master);
       source.start(at); source.stop(at + soundLength + 0.02);
       const voice = { source, gain, at, end: at + soundLength, queued };
       voices.add(voice);
@@ -398,7 +420,7 @@ export class PracticeAudioPlayer {
       const version = ++this.queuedVersion;
       preparing = true;
       let samples: Map<string, AudioBuffer>;
-      try { samples = await loadGuitarSamples(context, music.notes); }
+      try { samples = await loadGuitarSamples(context, music.notes.filter(note => note.vocalPart === undefined)); }
       finally { if (version === this.queuedVersion) preparing = false; }
       if (this.cancelled || version !== this.queuedVersion) return;
       const now = window.performance.now();
@@ -438,8 +460,11 @@ export class PracticeAudioPlayer {
       let elapsed = now - started;
       if (elapsed >= duration && !pending && !preparing) {
         if (!loop) { this.stop(); return; }
-        started += Math.floor(elapsed / duration) * duration;
-        nextNote = 0;
+        const loopStart = (performance.loopStartTicks ?? 0) * secondsPerTick;
+        const cycle = duration - loopStart;
+        started += Math.max(1, Math.floor((elapsed - loopStart) / cycle)) * cycle;
+        nextNote = performance.notes.findIndex(note => note.tick >= (performance.loopStartTicks ?? 0));
+        if (nextNote < 0) nextNote = performance.notes.length;
         elapsed = now - started;
       }
       const position = Math.min(performance.bars.length - 0.00001, performancePosition(performance, elapsed / secondsPerTick));
@@ -466,7 +491,7 @@ export class PracticeAudioPlayer {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     if (this.context && this.context.state !== "closed") void this.context.close().catch(() => {});
-    this.context = null;
+    this.context = null; this.partGains.clear();
     if (activePracticePlayer === this) activePracticePlayer = null;
     const onEnd = this.onEnd; this.onEnd = null; onEnd?.();
   }

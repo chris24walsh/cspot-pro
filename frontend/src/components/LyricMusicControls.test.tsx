@@ -7,7 +7,7 @@ import { lyricBarLayout, type LyricCursor } from '../lyricTiming';
 import { buildPracticePerformance, type PracticePerformance } from '../musicPractice';
 import type { SongRhythm } from '../songRhythm';
 const silent = vi.hoisted(() => ({ play: vi.fn(async (..._args: unknown[]) => {}), queuePerformance: vi.fn(async (..._args: unknown[]) => {}), stop: vi.fn() }));
-const audio = vi.hoisted(() => ({ play: vi.fn(async (..._args: unknown[]) => {}), queuePerformance: vi.fn(async (..._args: unknown[]) => {}), stop: vi.fn() }));
+const audio = vi.hoisted(() => ({ prepare: vi.fn(async () => {}), setPartVolumes: vi.fn(), play: vi.fn(async (..._args: unknown[]) => {}), queuePerformance: vi.fn(async (..._args: unknown[]) => {}), stop: vi.fn() }));
 vi.mock('../musicPractice', async original => ({ ...await original<typeof import('../musicPractice')>(), PracticeAudioPlayer: vi.fn(function() { return audio; }), PracticeSilentPlayer: vi.fn(function() { return silent; }) }));
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -468,5 +468,22 @@ it('queues an owner reseat at the authoritative monotonic effective time without
     expect(audio.stop).toHaveBeenCalled();
     act(() => progress(0));
     expect(timing).toHaveBeenLastCalledWith(null);
+  } finally { act(() => root.unmount()); vi.clearAllMocks(); }
+});
+
+it('runs vocal parts on the song clock and updates the mix without restarting', async () => {
+  const container = document.createElement('div'), root = createRoot(container);
+  const rhythm: SongRhythm = { numerator: 6, denominator: 8, bpm: 60, notes: '', intro_bars: 0, patterns: [] };
+  const load = vi.fn(async () => ({ title: 'Carol', duration: 2, source_bpm: 120, parts: [{ name: 'Alto', notes: [{ midi: 60, time: 0, duration: 2, beat: 0, duration_beats: 4, velocity: 0.8 }] }] }));
+  const render = (volume: number) => root.render(<LyricMusicControls rhythm={rhythm} lyrics="" sequence={null} annotations={[]} bars={[]} onCursor={() => {}} vocal={{ songId: 'song', revision: 'r1', load, songKey: null, transpose: 0, settings: { selected: 0, mix: 'custom', volumes: [volume], loop: false, loopStart: 1 } }} />);
+  try {
+    await act(async () => render(80)); await play(container, 'Vocal parts');
+    const music = audio.play.mock.calls[0][0] as PracticePerformance;
+    expect(music.quarterBpm).toBe(90);
+    expect(music.notes.find(note => note.vocalPart === 0)).toMatchObject({ tick: music.countInTicks, pitch: 60 });
+    expect(load).toHaveBeenCalledOnce();
+    await act(async () => render(20));
+    expect(audio.setPartVolumes).toHaveBeenLastCalledWith([20]);
+    expect(audio.play).toHaveBeenCalledOnce();
   } finally { act(() => root.unmount()); vi.clearAllMocks(); }
 });

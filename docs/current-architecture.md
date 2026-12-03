@@ -1931,3 +1931,5 @@ live overrides remain local. See [recognition operations](harmony-practice.md).
 Audiveris recognition still runs in bounded cancellable subprocesses with one
 job at a time. Its in-memory registry assumes the current single API process;
 a multi-worker deployment must introduce shared job coordination first.
+
+Worship Live vocal parts use the existing Play transport (Vocal parts or Vocal parts + click), song BPM and meter, count-in, intro and chart-bar navigation. The Parts panel controls solo/highlight/custom volumes, key following and bar-range loops; loops stay local rather than publishing a non-looping shared clock. Without lyric bar markers, MIDI beats provide a simple bar timeline. Imports retain MIDI beat positions and source tempo; older arrangements recover these from the saved source. Song edit offers MIDI lead-in beats to align score bar 1 with chart bar 1. The Parts panel scrolls within the live content area on small screens.

@@ -3,7 +3,7 @@ import { AUTH_REQUIRED_EVENT, buildAbsoluteApiUrl } from "./api";
 
 export type HarmonyPart = {
   name: string;
-  notes: { time: number; duration: number; midi: number; velocity: number }[];
+  notes: { time: number; duration: number; midi: number; velocity: number; beat?: number | null; duration_beats?: number | null }[];
 };
 export type HarmonySource = { id: string; extension: string; pages: number; musicxml: boolean };
 export type HarmonySummary = { revision: string; title: string; duration: number; parts: string[]; source: HarmonySource | null };
@@ -11,6 +11,7 @@ export type HarmonyArrangement = {
   title: string; duration: number; parts: HarmonyPart[];
   revision?: string; source?: HarmonySource | null; source_job_id?: string; warnings?: string[];
   source_key?: string | null; follow_song_key?: boolean; transpose_offset?: number;
+  source_bpm?: number | null; start_beat?: number;
 };
 export type Recognition = {
   id: string;
@@ -45,6 +46,7 @@ export function parseHarmonyMidi(bytes: ArrayBuffer, filename: string): HarmonyA
     name: (track.name || `Part ${i + 1}`).slice(0, 60),
     notes: track.notes.map(note => ({
       time: note.time, duration: note.duration, midi: note.midi, velocity: note.velocity,
+      beat: note.ticks / midi.header.ppq, duration_beats: note.durationTicks / midi.header.ppq,
     })),
   }));
   if (!parts.length || !Number.isFinite(midi.duration) || midi.duration <= 0) {
@@ -56,6 +58,7 @@ export function parseHarmonyMidi(bytes: ArrayBuffer, filename: string): HarmonyA
   return {
     title: (midi.name || filename.replace(/\.[^.]+$/, "")).slice(0, 220), duration: midi.duration, parts,
     source_key: midi.header.keySignatures[0]?.key ?? null,
+    source_bpm: midi.header.tempos[0]?.bpm ?? 120,
   };
 }
 
