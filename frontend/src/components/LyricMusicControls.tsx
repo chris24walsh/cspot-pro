@@ -1,4 +1,4 @@
-import { Footprints, Guitar, Music2, Play, Square, Timer, Volume2, VolumeX } from 'lucide-react';
+import { Footprints, Guitar, Music2, Play, Square, Timer, Volume2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { transposeChordSymbol, type ChordAnnotation } from '../chordSheet';
 import { performanceBarLength, buildPracticePerformance, PracticeAudioPlayer, PracticeSilentPlayer, MIDI_PPQ, type PracticeBar } from '../musicPractice';
@@ -12,8 +12,9 @@ import { CompactControlMenu } from './CompactControlMenu';
 import type { SongRhythm } from '../songRhythm';
 import type { ScheduledOwnerReseat } from './useSharedMusicTiming';
 
-type PlayMode = "metronome" | "midi" | "midi-only" | "silent" | "vocal" | "vocal-click";
-const vocalMode = (mode: PlayMode | null) => mode === "vocal" || mode === "vocal-click";
+type PlayMode = { click: boolean; guitar: boolean; voices: boolean };
+const vocalMode = (mode: PlayMode | null) => Boolean(mode?.voices);
+const silentMode = (mode: PlayMode) => !mode.click && !mode.guitar && !mode.voices;
 type StartPosition = { occurrence: number; lineStart: number; lineEnd: number };
 
 export interface MusicTimingProgress { loop?: boolean; barDurationsMs?: number[]; startIndex: number; position: number; barDurationMs: number; totalBars: number; introBars?: number; introChord?: string; introCountIn?: boolean; firstBarStop?: number }
@@ -35,6 +36,8 @@ export function LyricMusicControls({ rhythm, lyrics, sequence, annotations, bars
   backing?: { playing: boolean; disabledReason?: string; toggle: () => Promise<void> };
   annotations: ChordAnnotation[]; bars: LyricBar[]; transpose?: number; onCursor: (cursor: LyricCursor | null) => void;
 }) {
+  const [mix, setMix] = useState<PlayMode>({ click: true, guitar: true, voices: false });
+  const playbackMix = { click: Boolean(rhythm) && mix.click, guitar: Boolean(rhythm) && mix.guitar, voices: Boolean(vocal) && mix.voices };
   const [savingIntro, setSavingIntro] = useState(false);
   const [pedalEnabled, setPedalEnabled] = useState(false);
   const [armedMode, setArmedMode] = useState<PlayMode | null>(null);
@@ -125,8 +128,8 @@ export function LyricMusicControls({ rhythm, lyrics, sequence, annotations, bars
       playerRef.current.setPartVolumes(harmonyVolumes(vocalArrangement.current?.parts.length ?? 0, vocal.settings.mix, vocal.settings.selected, vocal.settings.volumes));
     }
   }, [vocal?.settings.mix, vocal?.settings.selected, JSON.stringify(vocal?.settings.volumes)]);
-  useEffect(() => { if (vocalMode(modeRef.current)) stop(); }, [vocal?.songKey, vocal?.transpose, vocal?.settings.follow, vocal?.settings.offset, vocal?.settings.loop, vocal?.settings.loopStart, vocal?.settings.loopEnd]);
-  useEffect(() => { if (vocal?.request) void listen("vocal"); }, [vocal?.request]);
+  useEffect(() => { if (vocalMode(modeRef.current)) stop(); }, [vocal?.songKey, vocal?.transpose, vocal?.settings.follow, vocal?.settings.offset, vocal?.settings.loop, vocal?.settings.loopStart, vocal?.settings.loopEnd, vocal?.settings.repeat]);
+  useEffect(() => { if (vocal?.request) { const next = { ...playbackMix, voices: true }; setMix(next); void listen(next); } }, [vocal?.request]);
   const claimAudio = usePracticeAudioClaim(() => { if (playerRef.current || modeRef.current) stop(); });
   useEffect(() => {
     const hide = () => { if (document.hidden) stop(); };
@@ -172,15 +175,15 @@ export function LyricMusicControls({ rhythm, lyrics, sequence, annotations, bars
         const oldBars = activeBars.current;
         const changes = oldBars.bars.slice(0, Math.max(0, Math.floor(oldBars.position) + 1)).flatMap(bar => bar.chords).filter(change => change.chord);
         const previous = changes[changes.length - 1]?.chord;
-        const initialChord = (mode === "midi" || mode === "midi-only") && previous ? transposeChordSymbol(previous, oldBars.transpose - transpose) : "";
+        const initialChord = mode.guitar && previous ? transposeChordSymbol(previous, oldBars.transpose - transpose) : "";
         const endBar = vocalMode(mode) && vocalRef.current?.settings.loop ? vocalRef.current.settings.loopEnd ?? jumpTimeline.length : jumpTimeline.length;
         const practiceBars = timedPracticeBars(lyrics, jumpTimeline.slice(index, endBar), annotations, rhythm.numerator, initialChord);
-        let music = buildPracticePerformance(rhythm, { mode: "song", countIn: false, metronome: mode !== "silent" && mode !== "midi-only" && mode !== "vocal", metronomeDuringRests: true, chords: (mode === "midi" || mode === "midi-only"), finish: (mode === "midi" || mode === "midi-only"), transpose, bars: practiceBars });
+        let music = buildPracticePerformance(rhythm, { mode: "song", countIn: false, metronome: mode.click, metronomeDuringRests: true, chords: mode.guitar, finish: mode.guitar && !(vocalMode(mode) && vocalRef.current?.settings.loop), transpose, bars: practiceBars });
         if (vocalMode(mode) && vocalRef.current && vocalArrangement.current) {
           const all = timedPracticeBars(lyrics, timeline, annotations, rhythm.numerator);
           const sourceBeat = all.slice(0, index).reduce((sum, bar) => sum + barQuarterLength(bar, rhythm), 0)
             + barQuarterLength(all[index], rhythm) - barQuarterLength(practiceBars[0], rhythm);
-          music = addHarmonyToPerformance(music, vocalArrangement.current, { sourceBeat, introBars: 0, ...vocalRef.current });
+          music = addHarmonyToPerformance(music, vocalArrangement.current, { sourceBeat, introBars: 0, cycleBeats: vocalPracticeBars(vocalArrangement.current, rhythm).length * rhythm.numerator * 4 / rhythm.denominator, ...vocalRef.current });
         }
         await readyRef.current;
         if (playerRef.current !== requested || handledToken.current !== revision) return;
@@ -240,11 +243,11 @@ export function LyricMusicControls({ rhythm, lyrics, sequence, annotations, bars
         ...Array.from({ length: introBars }, (_, patternBar) => ({ section: practiceBars[0]?.section ?? 'Default', patternBar, chords: [{ beat: 1, chord: openingChord }] })),
         ...practiceBars,
       ];
-      let performance = buildPracticePerformance(meter, { mode: 'song', countIn: mode !== 'silent', countInBars: 1, metronomeLeadIn: mode === 'midi-only' || mode === 'vocal', metronome: mode !== 'silent' && mode !== 'midi-only' && mode !== 'vocal', chords: mode === 'midi' || mode === 'midi-only', finish: mode === 'midi' || mode === 'midi-only', transpose, bars: performanceBars });
+      let performance = buildPracticePerformance(meter, { mode: 'song', countIn: !silentMode(mode), countInBars: 1, metronomeLeadIn: !mode.click && !silentMode(mode), metronome: mode.click, chords: mode.guitar, finish: mode.guitar && !settings?.loop, transpose, bars: performanceBars });
       if (arrangement && vocalRef.current) {
-        performance = addHarmonyToPerformance(performance, arrangement, { sourceBeat: allBars.slice(0, startIndex).reduce((sum, bar) => sum + barQuarterLength(bar, meter), 0), introBars, ...vocalRef.current });
+        performance = addHarmonyToPerformance(performance, arrangement, { cycleBeats: vocalPracticeBars(arrangement, meter).length * meter.numerator * 4 / meter.denominator, sourceBeat: allBars.slice(0, startIndex).reduce((sum, bar) => sum + barQuarterLength(bar, meter), 0), introBars, ...vocalRef.current });
       }
-      player ??= mode === 'silent' ? new PracticeSilentPlayer() : new PracticeAudioPlayer();
+      player ??= silentMode(mode) ? new PracticeSilentPlayer() : new PracticeAudioPlayer();
       const requested = player; playerRef.current = player; modeRef.current = mode;
       if (vocalMode(mode) && vocalRef.current && 'setPartVolumes' in player) player.setPartVolumes(harmonyVolumes(arrangement!.parts.length, vocalRef.current.settings.mix, vocalRef.current.settings.selected, vocalRef.current.settings.volumes));
       setPlaying(true); onStarted?.();
@@ -288,14 +291,10 @@ export function LyricMusicControls({ rhythm, lyrics, sequence, annotations, bars
               finally { setSavingIntro(false); }
             }}>{Array.from({ length: 17 }, (_, bars) => <option key={bars} value={bars}>{bars} {bars === 1 ? 'bar' : 'bars'}</option>)}</select></label>
           </div>
-          <button role="menuitem" disabled={!rhythm} onClick={() => { close(); selectMode("silent"); }} type="button"><VolumeX size={16} aria-hidden="true" /><span>Lyrics only<small>Follow the lyrics · no sound</small></span></button>
-          <button role="menuitem" disabled={!rhythm} onClick={() => { close(); selectMode("metronome"); }} type="button"><Timer size={16} aria-hidden="true" /><span>Click only<small>{rhythm ? `Steady beat · ${rhythm.bpm ?? 90} BPM` : 'Add song rhythm first'}</small></span></button>
-          <button role="menuitem" disabled={!rhythm} onClick={() => { close(); selectMode("midi"); }} type="button"><Guitar size={16} aria-hidden="true" /><span>Guitar + click<small>Guitar chords + steady clicks · {startAt ? 'current slide' : 'song start'}</small></span></button>
-          <button role="menuitem" disabled={!rhythm} onClick={() => { close(); selectMode("midi-only"); }} type="button"><Guitar size={16} aria-hidden="true" /><span>Guitar only<small>Click count-in · then guitar chords</small></span></button>
-          {vocal && <>
-            <button role="menuitem" onClick={() => { close(); selectMode("vocal"); }} type="button"><Music2 size={16} aria-hidden="true" /><span>Vocal parts<small>Selected mix · song tempo · current bar</small></span></button>
-            <button role="menuitem" onClick={() => { close(); selectMode("vocal-click"); }} type="button"><Music2 size={16} aria-hidden="true" /><span>Vocal parts + click<small>Selected mix + steady beat</small></span></button>
-          </>}
+          <button role="menuitemcheckbox" aria-checked={playbackMix.click} disabled={!rhythm} onClick={() => setMix({ ...playbackMix, click: !playbackMix.click })} type="button"><Timer size={16} aria-hidden="true" /><span>Metronome<small>{rhythm ? `${rhythm.bpm ?? 90} BPM · ${playbackMix.click ? 'On' : 'Off'}` : 'Add song rhythm first'}</small></span></button>
+          <button role="menuitemcheckbox" aria-checked={playbackMix.guitar} disabled={!rhythm} onClick={() => setMix({ ...playbackMix, guitar: !playbackMix.guitar })} type="button"><Guitar size={16} aria-hidden="true" /><span>Guitar<small>{playbackMix.guitar ? 'On' : 'Off'}</small></span></button>
+          <button role="menuitemcheckbox" aria-checked={playbackMix.voices} disabled={!vocal} onClick={() => setMix({ ...playbackMix, voices: !playbackMix.voices })} type="button"><Music2 size={16} aria-hidden="true" /><span>Voices<small>{vocal ? playbackMix.voices ? 'On · selected parts mix' : 'Off' : 'Upload vocal parts in song edit'}</small></span></button>
+          <button role="menuitem" disabled={!rhythm && !playbackMix.voices} onClick={() => { close(); selectMode(playbackMix); }} type="button"><Play size={16} aria-hidden="true" /><span>{pedalEnabled ? 'Arm playback' : 'Start playback'}<small>{silentMode(playbackMix) ? 'Lyrics only · no sound' : [playbackMix.click && 'Metronome', playbackMix.guitar && 'Guitar', playbackMix.voices && 'Voices'].filter(Boolean).join(' + ')} · {startAt ? 'current slide' : 'song start'}</small></span></button>
         </> : null}
         {backing ? <button role="menuitem" disabled={Boolean(backing.disabledReason)} title={backing.disabledReason} onClick={() => { close(); stop(); setError(null); void backing.toggle(); }} type="button"><Volume2 size={16} aria-hidden="true" /><span>Backing track<small>{backing.disabledReason ?? 'Service audio'}</small></span></button> : null}
       </>}

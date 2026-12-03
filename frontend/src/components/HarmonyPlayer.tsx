@@ -122,7 +122,7 @@ export function HarmonyPlayer({ arrangement: sourceArrangement, rhythm, active, 
       <button type="button" disabled={!active} onClick={() => playing ? stop() : void play()} aria-label={playing ? "Stop vocal parts" : "Play vocal parts"}>
         {playing ? <Square size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}<span>{playing ? "Stop" : "Play"}</span>
       </button>
-      <label>Part <select aria-label="Vocal part" value={selected} onChange={event => chooseMix(mix === "all" || mix === "custom" ? "solo" : mix, Number(event.target.value))}>
+      <label>Part <select aria-label="Vocal part" value={selected} onChange={event => chooseMix("highlight", Number(event.target.value))}>
         {arrangement.parts.map((part, index) => <option value={index} key={index}>{part.name || `Part ${index + 1}`}</option>)}
       </select></label>
       <label>Playback <select aria-label="Vocal playback mix" value={mix} onChange={event => chooseMix(event.target.value as Mix)}>

@@ -13,6 +13,8 @@ vi.mock('../api', () => ({ getBandSelection: vi.fn(async () => ({ selection: nul
 
 beforeEach(() => localStorage.clear());
 
+HTMLElement.prototype.scrollTo ??= vi.fn<[], void>();
+
 function musician(container: HTMLElement) { act(() => container.querySelector<HTMLButtonElement>('[aria-label="Musician"]')!.click()); }
 function toggleBars(container: HTMLElement, mode = "on") {
   musician(container);
@@ -21,7 +23,8 @@ function toggleBars(container: HTMLElement, mode = "on") {
 }
 async function play(container: HTMLElement) {
   act(() => container.querySelector<HTMLButtonElement>('[aria-label="Play"]')!.click());
-  await act(async () => Array.from(document.querySelectorAll<HTMLButtonElement>('.musician-control-menu [role="menuitem"]')).find(button => button.textContent!.startsWith('Click only'))!.click());
+  await act(async () => Array.from(document.querySelectorAll<HTMLButtonElement>('.musician-control-menu [role="menuitemcheckbox"]')).find(button => button.textContent!.startsWith('Guitar'))!.click());
+  await act(async () => Array.from(document.querySelectorAll<HTMLButtonElement>('.musician-control-menu [role="menuitem"]')).find(button => button.textContent!.startsWith('Start playback'))!.click());
 }
 
 it.each([false, true])('shows only saved bar markers, not implicit playback boundaries (scroll %s)', async scroll => {
@@ -552,7 +555,7 @@ it('restores mobile capture after enabling pedal mode and selecting playback', a
     expect(document.activeElement).toBe(capture);
     await press(); // Manual navigation still works before playback is armed.
     expect(container.querySelector('.musician-page.is-current')?.textContent).toContain('First');
-    const metronome = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(button => button.textContent!.startsWith('Click only'))!;
+    const metronome = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(button => button.textContent!.startsWith('Arm playback'))!;
     await act(async () => { metronome.focus(); metronome.click(); });
     expect(document.activeElement).toBe(capture);
     expect(audio.play).not.toHaveBeenCalled();

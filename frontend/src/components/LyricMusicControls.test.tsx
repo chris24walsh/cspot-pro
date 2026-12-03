@@ -13,7 +13,19 @@ vi.mock('../musicPractice', async original => ({ ...await original<typeof import
 
 async function play(container: HTMLElement, source: string) {
   act(() => container.querySelector<HTMLButtonElement>('[aria-label="Play"]')!.click());
-  await act(async () => Array.from(document.querySelectorAll<HTMLButtonElement>('.musician-control-menu [role="menuitem"]')).find(button => button.textContent!.startsWith(source))!.click());
+  await selectPlayback(source);
+}
+async function selectPlayback(source: string) {
+  const choices: Record<string, boolean[]> = { 'Lyrics only': [false, false, false], 'Click only': [true, false, false], 'Guitar + click': [true, true, false], 'Guitar only': [false, true, false], 'Vocal parts': [false, false, true], 'Vocal parts + click': [true, false, true], 'Guitar + voices': [false, true, true], 'All sources': [true, true, true] };
+  if (choices[source]) {
+    for (const [i, label] of ['Metronome', 'Guitar', 'Voices'].entries()) {
+      const button = Array.from(document.querySelectorAll<HTMLButtonElement>('.musician-control-menu [role="menuitemcheckbox"]')).find(button => button.textContent!.startsWith(label))!;
+      if ((button.getAttribute('aria-checked') === 'true') !== choices[source][i]) await act(async () => button.click());
+    }
+    await act(async () => Array.from(document.querySelectorAll<HTMLButtonElement>('.musician-control-menu [role="menuitem"]')).find(button => /^(Start|Arm) playback/.test(button.textContent!))!.click());
+  } else {
+    await act(async () => Array.from(document.querySelectorAll<HTMLButtonElement>('.musician-control-menu [role="menuitem"]')).find(button => button.textContent!.startsWith(source))!.click());
+  }
 }
 
 it('starts with clicks only, adds complete chords, and reports the same timed lyric cursor', async () => {
@@ -229,7 +241,7 @@ it('arms pedal playback and distinguishes restart/back taps, holds, repeats and 
     await act(async () => root.render(<LyricMusicControls rhythm={rhythm} lyrics={lyrics} sequence="V1 C" annotations={[]} bars={lyricBarLayout(lyrics, rhythm, [])} startAt={{ occurrence: 0, lineStart: 1, lineEnd: 2 }} onCursor={() => {}} onPedalNavigate={navigate} />));
     act(() => container.querySelector<HTMLButtonElement>('[aria-label="Play"]')!.click());
     act(() => document.querySelector<HTMLButtonElement>('[role="menuitemcheckbox"]')!.click());
-    await act(async () => Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(button => button.textContent!.startsWith('Lyrics only'))!.click());
+    await selectPlayback('Lyrics only');
     expect(silent.play).not.toHaveBeenCalled();
     expect(container.textContent).not.toContain('Pedal:');
     await act(async () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight' })));
@@ -291,7 +303,7 @@ it.each([false, true].flatMap(pedal => ['Lyrics only', 'Click only', 'Guitar + c
     expect(save).toHaveBeenCalledWith(4);
     expect(select.value).toBe('4');
     if (pedal) act(() => document.querySelector<HTMLButtonElement>('[role="menuitemcheckbox"]')!.click());
-    await act(async () => Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(button => button.textContent!.startsWith(source))!.click());
+    await selectPlayback(source);
     const player = source === 'Lyrics only' ? silent : audio;
     if (pedal) {
       expect(player.play).not.toHaveBeenCalled();
@@ -340,7 +352,7 @@ it('measures the previous-slide window from the actual chord entry after a live 
     await act(async () => render(0));
     act(() => container.querySelector<HTMLButtonElement>('[aria-label="Play"]')!.click());
     act(() => document.querySelector<HTMLButtonElement>('[role="menuitemcheckbox"]')!.click());
-    await act(async () => Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(button => button.textContent!.startsWith('Lyrics only'))!.click());
+    await selectPlayback('Lyrics only');
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight' }));
       window.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight', code: 'ArrowRight' }));
@@ -378,7 +390,7 @@ it('steps back repeatedly while jumps are pending and through the pickup before 
     await act(async () => render());
     act(() => container.querySelector<HTMLButtonElement>('[aria-label="Play"]')!.click());
     act(() => document.querySelector<HTMLButtonElement>('[role="menuitemcheckbox"]')!.click());
-    await act(async () => Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(button => button.textContent!.startsWith('Lyrics only'))!.click());
+    await selectPlayback('Lyrics only');
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight' }));
       window.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight', code: 'ArrowRight' }));
@@ -421,7 +433,7 @@ it.each([0, 2])('uses the opening song chord before a later selected slide (%i i
     expect(document.querySelector('[aria-label="Pedal input test"]')).toBeNull();
     expect(document.body.textContent).not.toContain('Test pedal');
     act(() => document.querySelector<HTMLButtonElement>('[role="menuitemcheckbox"]')!.click());
-    await act(async () => Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).find(button => button.textContent!.startsWith('Guitar only'))!.click());
+    await selectPlayback('Guitar only');
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight' }));
       window.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight', code: 'ArrowRight' }));
@@ -485,5 +497,22 @@ it('runs vocal parts on the song clock and updates the mix without restarting', 
     await act(async () => render(20));
     expect(audio.setPartVolumes).toHaveBeenLastCalledWith([20]);
     expect(audio.play).toHaveBeenCalledOnce();
+  } finally { act(() => root.unmount()); vi.clearAllMocks(); }
+});
+
+it.each(['Guitar + voices', 'All sources'])('combines sources on one bar clock (%s)', async source => {
+  const container = document.createElement('div'), root = createRoot(container);
+  const lyrics = '[V1]\nSing now';
+  const annotations = [{ id: 'c', section: 'V1', lineIndex: 0, anchorIndex: 0, chord: 'C' }];
+  const rhythm: SongRhythm = { numerator: 4, denominator: 4, bpm: 100, notes: '', intro_bars: 0, patterns: [], markers: [{ id: 'bar', section: 'V1', lineIndex: 0, anchorIndex: 0 }] };
+  const load = vi.fn(async () => ({ title: 'Carol', duration: 2, source_bpm: 120, parts: [{ name: 'Alto', notes: [{ midi: 60, time: 0, duration: 2, beat: 0, duration_beats: 4, velocity: 0.8 }] }] }));
+  try {
+    await act(async () => root.render(<LyricMusicControls rhythm={rhythm} lyrics={lyrics} sequence="V1" annotations={annotations} bars={lyricBarLayout(lyrics, rhythm, annotations)} onCursor={() => {}} vocal={{ songId: 'song', revision: 'r1', load, songKey: null, transpose: 0, settings: { selected: 0, mix: 'all', volumes: [], loop: false, loopStart: 1 } }} />));
+    await play(container, source);
+    const music = audio.play.mock.calls[0][0] as PracticePerformance;
+    expect(audio.play).toHaveBeenCalledOnce();
+    expect(music.notes.some(note => note.vocalPart === 0)).toBe(true);
+    expect(music.notes.some(note => note.channel === 0 && note.vocalPart === undefined)).toBe(true);
+    expect(music.notes.some(note => note.channel === 9 && note.tick >= music.countInTicks)).toBe(source === 'All sources');
   } finally { act(() => root.unmount()); vi.clearAllMocks(); }
 });

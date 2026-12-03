@@ -1,5 +1,5 @@
 import { harmonyVolumes, vocalPracticeBars, type HarmonyPlaybackSettings } from "../harmonyPlayback";
-import { Download, Trash2, X } from "lucide-react";
+import { Download, Play, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Song } from "../api";
 import { MUSICAL_KEYS } from "../chordSheet";
@@ -75,7 +75,7 @@ export function SongHarmonyEditor({ song, active, canEdit, songKey, onChange, on
   </section>;
 }
 
-export function SongHarmonyPlayback({ song, active, arrangement, settings, onSettingsChange, error, barCount, onPlay, onClose }: {
+export function SongHarmonyPlayback({ song, active, arrangement, settings, onSettingsChange, error, barCount, onPlay, onClose, songKey, transpose = 0 }: {
   song: Song; active: boolean; songKey: string | null; transpose?: number;
   arrangement: HarmonyArrangement | null; settings: HarmonyPlaybackSettings;
   onSettingsChange: (settings: HarmonyPlaybackSettings) => void; error: string;
@@ -85,19 +85,24 @@ export function SongHarmonyPlayback({ song, active, arrangement, settings, onSet
   const count = barCount || (arrangement ? vocalPracticeBars(arrangement, song.rhythm ?? { numerator: 4, denominator: 4, bpm: arrangement.source_bpm ?? 120, patterns: [], notes: "", intro_bars: 0 }).length : 1);
   const volumes = harmonyVolumes(arrangement?.parts.length ?? 0, settings.mix, settings.selected, settings.volumes);
   return <section className="musician-harmony-panel" aria-label="Worship vocal parts">
-    <div className="musician-harmony-heading"><strong>{song.title} · Vocal parts</strong>{onClose && <button type="button" className="section-icon-button" aria-label="Close vocal parts" title="Close vocal parts" onClick={onClose}><X size={16} aria-hidden="true" /></button>}</div>
-    {error ? <p role="alert">{error}</p> : !arrangement ? <p role="status">Loading vocal parts…</p> : <div className="harmony-player">
-      <div className="harmony-transport">
-        <button type="button" disabled={!active} onClick={onPlay}>Play vocal parts</button>
-        <label>Part <select aria-label="Vocal part" value={settings.selected} onChange={event => change({ selected: Number(event.target.value), mix: "solo" })}>{arrangement.parts.map((part, i) => <option key={i} value={i}>{part.name}</option>)}</select></label>
-        <label>Playback <select aria-label="Vocal playback mix" value={settings.mix} onChange={event => change({ mix: event.target.value as HarmonyPlaybackSettings["mix"] })}><option value="all">All parts</option><option value="solo">Selected part</option><option value="highlight">Highlight selected</option><option value="custom">Custom mix</option></select></label>
-        <span>{song.rhythm?.bpm ?? arrangement.source_bpm ?? 120} BPM · song tempo</span>
-        <label><input type="checkbox" checked={settings.loop} onChange={event => change({ loop: event.target.checked })} />Loop bars</label>
-        <label>From <input aria-label="Vocal loop first bar" type="number" min="1" max={count} value={settings.loopStart} onChange={event => change({ loopStart: Number(event.target.value) })} /></label>
-        <label>To <input aria-label="Vocal loop last bar" type="number" min={settings.loopStart} max={count} value={settings.loopEnd ?? count} onChange={event => change({ loopEnd: Number(event.target.value) })} /></label>
+    <div className="musician-harmony-heading">
+      <div className="harmony-panel-title"><strong>Vocal parts</strong><small>{song.rhythm?.bpm ?? arrangement?.source_bpm ?? 120} BPM · {songKey ? `Song key ${songKey}${transpose ? ` (${transpose > 0 ? '+' : ''}${transpose})` : ''}` : 'Song tempo'}</small></div>
+      <div className="harmony-panel-actions"><button type="button" disabled={!active || !arrangement} onClick={onPlay} title="Play the current mix with voices"><Play size={15} aria-hidden="true" /><span>Play mix</span></button>{onClose && <button type="button" className="section-icon-button" aria-label="Close vocal parts" title="Close vocal parts" onClick={onClose}><X size={16} aria-hidden="true" /></button>}</div>
+    </div>
+    {error ? <p role="alert">{error}</p> : !arrangement ? <p role="status">Loading vocal parts…</p> : <div className="harmony-panel-body">
+      <div className="harmony-part-choices" role="group" aria-label="Choose vocal part">{arrangement.parts.map((part, i) => <button key={i} type="button" aria-pressed={settings.mix !== 'all' && settings.selected === i} onClick={() => change({ selected: i, mix: 'highlight' })} title={`Highlight ${part.name}`}>{part.name}</button>)}</div>
+      <div className="harmony-mix-choices" role="group" aria-label="Vocal playback mix">{(['highlight', 'solo', 'all'] as const).map(mix => <button type="button" key={mix} aria-pressed={settings.mix === mix} onClick={() => change({ mix })}>{mix === 'highlight' ? 'Highlight' : mix === 'solo' ? 'Solo' : 'All voices'}</button>)}<small>{settings.mix === 'highlight' ? 'Other voices quieter' : settings.mix === 'solo' ? 'Selected voice only' : settings.mix === 'all' ? 'Equal voices' : 'Custom levels'}</small></div>
+      <div className="harmony-panel-details">
+        <details className="harmony-levels"><summary>Voice levels{settings.mix === 'custom' ? ' · Custom' : ''}</summary><div className="harmony-level-grid">{arrangement.parts.map((part, i) => <label key={i}><span>{part.name}</span><input aria-label={`${part.name} volume`} type="range" min="0" max="100" value={volumes[i]} onChange={event => change({ mix: 'custom', volumes: volumes.map((value, j) => i === j ? Number(event.target.value) : value) })} /><output>{volumes[i]}%</output></label>)}</div></details>
+        <details className="harmony-options"><summary>Playback settings{settings.loop ? ` · Bars ${settings.loopStart}–${settings.loopEnd ?? count}` : ''}</summary>
+          <div className="harmony-option-grid">
+            <div><label className="harmony-check"><input type="checkbox" checked={settings.repeat !== false} onChange={event => change({ repeat: event.target.checked })} />Repeat score through song</label><small>Continue the uploaded score through later sections.</small></div>
+            <div><label className="harmony-check"><input type="checkbox" checked={settings.loop} onChange={event => change({ loop: event.target.checked })} />Loop a bar range</label>{settings.loop && <div className="harmony-bar-range"><label>From <input aria-label="Vocal loop first bar" type="number" min="1" max={count} value={settings.loopStart} onChange={event => change({ loopStart: Math.max(1, Math.min(count, Number(event.target.value))), loopEnd: Math.max(settings.loopEnd ?? count, Number(event.target.value)) })} /></label><label>To <input aria-label="Vocal loop last bar" type="number" min={settings.loopStart} max={count} value={settings.loopEnd ?? count} onChange={event => change({ loopEnd: Math.max(settings.loopStart, Math.min(count, Number(event.target.value))) })} /></label></div>}<small>Practice loops stay on this device.</small></div>
+            <label className="harmony-check"><input type="checkbox" checked={settings.follow ?? arrangement.follow_song_key ?? true} onChange={event => change({ follow: event.target.checked })} />Follow song key</label>
+            <label className="harmony-offset">Extra transpose <input aria-label="Extra vocal transpose" type="number" min="-24" max="24" value={settings.offset ?? arrangement.transpose_offset ?? 0} onChange={event => change({ offset: Math.max(-24, Math.min(24, Math.round(Number(event.target.value)))) })} /><small>semitones</small></label>
+          </div>
+        </details>
       </div>
-      <div className="harmony-transport">{arrangement.parts.map((part, i) => <label key={i}>{part.name}<input aria-label={`${part.name} volume`} type="range" min="0" max="100" value={volumes[i]} onChange={event => change({ mix: "custom", volumes: volumes.map((value, j) => i === j ? Number(event.target.value) : value) })} /></label>)}</div>
-      <div className="harmony-transport"><label><input type="checkbox" checked={settings.follow ?? arrangement.follow_song_key ?? true} onChange={event => change({ follow: event.target.checked })} />Follow song key</label><label>Extra transpose <input aria-label="Extra vocal transpose" type="number" min="-24" max="24" value={settings.offset ?? arrangement.transpose_offset ?? 0} onChange={event => change({ offset: Number(event.target.value) })} /></label><small>Uses Play, song tempo, count-in and chart bars. Practice loops stay local.</small></div>
     </div>}
   </section>;
 }

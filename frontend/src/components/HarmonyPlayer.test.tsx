@@ -62,8 +62,10 @@ it("switches between solo, highlighted and complete mixes during playback", asyn
   const { container } = mount();
   await play(container);
   await choose(container, "Vocal part", "1");
-  expect(audio.voices[0].volume.value).toBe(-Infinity);
+  expect(audio.voices[0].volume.value).toBeCloseTo(20 * Math.log10(0.25) - 12);
   expect(audio.voices[1].volume.value).toBe(-12);
+  await choose(container, "Vocal playback mix", "solo");
+  expect(audio.voices[0].volume.value).toBe(-Infinity);
   await choose(container, "Vocal playback mix", "highlight");
   expect(audio.voices[0].volume.value).toBeCloseTo(20 * Math.log10(0.25) - 12);
   await choose(container, "Vocal playback mix", "all");
