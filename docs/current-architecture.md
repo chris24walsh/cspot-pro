@@ -1939,3 +1939,7 @@ Selecting a vocal part highlights it by default, keeping other voices quieter; S
 The live Parts panel uses direct part buttons and Highlight / Solo / All voices choices. Individual voice levels and repeat, bar-loop and key settings expand on demand. Controls wrap on narrow screens, share rows on larger screens, and scroll within a capped panel so lyrics remain visible.
 
 Chord edit supports an optional With voices alternative at each chord position. The usual progression plays with Voices off; the alternative is used for guitar synthesis and displayed live chords when Voices is on, falling back to the usual chord when blank. Both progressions retain the same timing and follow key/capo transposition. Alternatives are stored in the song chord document and survive copying and moving chords.
+
+In Worship Live, the saved song key is shown as the guitar key alongside the
+saved capo; for example, D with capo 2 is labelled D2 (sounding E). The saved
+chord symbols remain unchanged in the original setup.

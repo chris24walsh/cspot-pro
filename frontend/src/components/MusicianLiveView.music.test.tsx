@@ -843,7 +843,7 @@ it('keeps uploaded vocal parts in the saved sounding key when a capo is configur
   container.append(mount, toolbar); const root = createRoot(mount);
   try {
     await act(async () => root.render(<MusicianLiveView canUseMusic plan={plan} songs={[song]} topbarSlot={toolbar} onEditSong={() => {}} onExit={() => {}} />));
-    expect(container.querySelector<HTMLSelectElement>('[aria-label="Choose guitar key and capo"]')?.value).toBe('E:2');
+    expect(container.querySelector<HTMLSelectElement>('[aria-label="Choose guitar key and capo"]')?.value).toBe('F#:2');
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Vocal parts"]')!.click());
     expect(container.querySelector('[data-testid="harmony-playback"]')?.getAttribute('data-key')).toBe('F#');
     expect(container.querySelector('[data-testid="harmony-playback"]')?.getAttribute('data-transpose')).toBe('0');
@@ -860,10 +860,13 @@ it('displays sounding chords with a capo and follows changes to the sounding key
   try {
     await act(async () => root.render(<MusicianLiveView canUseMusic plan={plan} songs={[song]} topbarSlot={toolbar} onEditSong={() => {}} onExit={() => {}} />));
     const picker = container.querySelector<HTMLSelectElement>('[aria-label="Choose guitar key and capo"]')!;
-    expect(picker.value).toBe('C:2');
+    expect(picker.value).toBe('D:2');
+    expect(picker.selectedOptions[0].textContent).toBe('D2');
+    act(() => picker.dispatchEvent(new FocusEvent('focusin', { bubbles: true })));
+    expect(picker.selectedOptions[0].textContent).toBe('D capo 2 (E)');
     await act(async () => container.querySelector<HTMLButtonElement>('.musician-page.is-current')!.click());
     expect(container.querySelector('.musician-page.is-current .musician-chord-token')?.textContent).toBe('D');
-    await act(async () => { picker.value = 'D:0'; picker.dispatchEvent(new Event('change', { bubbles: true })); });
+    await act(async () => { picker.value = 'E:0'; picker.dispatchEvent(new Event('change', { bubbles: true })); });
     expect(container.querySelector('.musician-page.is-current .musician-chord-token')?.textContent).toBe('D');
   } finally { act(() => root.unmount()); vi.unstubAllGlobals(); vi.clearAllMocks(); }
 });

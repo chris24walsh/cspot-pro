@@ -18,7 +18,6 @@ import {
   TRAILING_CHORD_ANCHORS,
   cappedCapoForKeys,
   deriveAbsoluteKey,
-  deriveCapoKey,
   lyricLines,
   parseChordChart,
   resolveChordAnnotations,
@@ -755,11 +754,8 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
     () => parseChordChart(pageNextSong?.chords ?? null, pageNextSong?.lyrics ?? null).document,
     [pageNextSong?.chords, pageNextSong?.lyrics],
   );
-  const pageNextShapeKey = pageNextChordChart.capo > 0
-    ? pageNextChordChart.capoKey ?? pageNextChordChart.absoluteKey
-    : pageNextChordChart.absoluteKey ?? pageNextChordChart.capoKey;
-  const pageNextAbsoluteKey = pageNextChordChart.absoluteKey
-    ?? (pageNextShapeKey ? deriveAbsoluteKey(pageNextShapeKey, pageNextChordChart.capo) : null);
+  const pageNextShapeKey = pageNextChordChart.absoluteKey ?? pageNextChordChart.capoKey;
+  const pageNextAbsoluteKey = pageNextShapeKey ? deriveAbsoluteKey(pageNextShapeKey, pageNextChordChart.capo) : null;
   const pageNextKeyLabel = pageNextShapeKey && pageNextAbsoluteKey
     ? keySetupLabel({ absoluteKey: pageNextAbsoluteKey, capo: pageNextChordChart.capo, shapeKey: pageNextShapeKey }, true)
     : null;
@@ -820,7 +816,7 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
   useEffect(() => {
     const nextCapo = normalizeCapo(chordChart.capo);
     setCapo(nextCapo);
-    setGuitarKey(chordChart.absoluteKey ? deriveCapoKey(chordChart.absoluteKey, nextCapo) : chordChart.capoKey ?? null);
+    setGuitarKey(chordChart.absoluteKey ?? chordChart.capoKey ?? null);
   }, [chordChart.absoluteKey, chordChart.capo, chordChart.capoKey, liveSong?.id]);
 
   useEffect(() => {
@@ -1236,12 +1232,14 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
     () => lyricLinesForSlide.map((line, lineIndex) => wrapMusicLine(line, liveWrapCharacters, leadPageContext.sourceOffset, lineIndex)),
     [liveWrapCharacters, lyricLinesForSlide, timingBars, leadPageContext.sourceOffset, liveSong?.lyrics],
   );
-  const currentGuitarKey = guitarKey ?? (chordChart.absoluteKey ? deriveCapoKey(chordChart.absoluteKey, capo) : chordChart.capoKey ?? null);
+  const currentGuitarKey = guitarKey ?? chordChart.absoluteKey ?? chordChart.capoKey ?? null;
   const currentAbsoluteKey = currentGuitarKey ? deriveAbsoluteKey(currentGuitarKey, capo) : null;
   const baseAbsoluteKey = harmonySongKey(chordChart) ?? currentAbsoluteKey ?? MUSICAL_KEYS[0];
   const originalCapo = normalizeCapo(chordChart.capo);
-  const originalAbsoluteKey = harmonySongKey(chordChart) ?? currentAbsoluteKey;
-  const originalShapeKey = originalAbsoluteKey ? deriveCapoKey(originalAbsoluteKey, originalCapo) : chordChart.capoKey ?? null;
+  const originalShapeKey = chordChart.absoluteKey ?? chordChart.capoKey ?? null;
+  const originalAbsoluteKey = originalShapeKey ? deriveAbsoluteKey(originalShapeKey, originalCapo) : currentAbsoluteKey;
+  const liveTranspose = originalAbsoluteKey && currentAbsoluteKey ? semitoneDistance(originalAbsoluteKey, currentAbsoluteKey) : 0;
+  const liveChordKey = deriveAbsoluteKey(baseAbsoluteKey, liveTranspose);
   const originalSetup =
     originalShapeKey && originalAbsoluteKey
       ? {
@@ -1536,7 +1534,7 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
               const selected = mode === "part" ? part.filter(bar => bar.occurrence === occurrence) : timeline;
               const cursor = position === null || mode === "strum" || !liveSong?.rhythm ? null : lyricCursorAt(liveSong.lyrics, selected, position, liveSong.rhythm.numerator, liveSong.rhythm.denominator);
               setMusicCursor(cursor);
-            } : undefined} key={liveSong?.id} rhythm={liveSong?.rhythm} section={sequenceBlocks[currentSequenceBlockIndex]?.label} lyrics={liveSong?.lyrics} sequence={liveSong?.sequence} previewChord={baseAbsoluteKey} transpose={currentAbsoluteKey ? semitoneDistance(baseAbsoluteKey, currentAbsoluteKey) : 0} title={liveSong?.title} />
+            } : undefined} key={liveSong?.id} rhythm={liveSong?.rhythm} section={sequenceBlocks[currentSequenceBlockIndex]?.label} lyrics={liveSong?.lyrics} sequence={liveSong?.sequence} previewChord={baseAbsoluteKey} transpose={liveTranspose} title={liveSong?.title} />
             <hr />
             <MusicianDisplayChoice label="Chords" binary icon={<Guitar size={16} aria-hidden="true" />} value={chordDisplay} onChange={mode => chooseDisplay('worship-chords-display', setChordDisplay, mode)} />
             <MusicianDisplayChoice label="Bars" icon={<ListMusic size={16} aria-hidden="true" />} value={barDisplay} onChange={mode => chooseDisplay('worship-bars-display', setBarDisplay, mode)} />
@@ -1561,7 +1559,7 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
         {canUseMusic || canControlAudio ? <LyricMusicControls
           active={keyboardActive}
           onVoicesChange={setVoicesEnabled}
-          vocal={liveSong?.harmony ? { songId: liveSong.id, revision: liveSong.harmony.revision, load: harmony.load, settings: harmony.settings, songKey: harmonySongKey(chordChart) ?? currentAbsoluteKey, transpose: harmonySongKey(chordChart) && currentAbsoluteKey ? semitoneDistance(harmonySongKey(chordChart)!, currentAbsoluteKey) : 0, request: vocalRequest, onOpen: () => setHarmonyOpen(true) } : undefined}
+          vocal={liveSong?.harmony ? { songId: liveSong.id, revision: liveSong.harmony.revision, load: harmony.load, settings: harmony.settings, songKey: harmonySongKey(chordChart) ?? currentAbsoluteKey, transpose: liveTranspose, request: vocalRequest, onOpen: () => setHarmonyOpen(true) } : undefined}
           rootChord={baseAbsoluteKey}
           onRestoreKeyboardCapture={restoreKeyboardCapture}
           onSaveIntroBars={onSaveRhythm && liveSong?.rhythm ? bars => onSaveRhythm(liveSong, { ...liveSong.rhythm!, intro_bars: bars }) : undefined}
@@ -1573,7 +1571,7 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
           onJumpPending={pending => { jumpHoldRef.current = pending; setJumpPending(pending); if (!pending) { lastMusicPageRef.current = null; manualScrollDestination.current = null; manualScrollPaused.current = false; } }}
           rhythm={liveSong?.rhythm} lyrics={liveSong?.lyrics} sequence={liveSong?.sequence}
           annotations={chordChart.annotations} bars={timingBars}
-          transpose={currentAbsoluteKey ? semitoneDistance(baseAbsoluteKey, currentAbsoluteKey) : 0}
+          transpose={liveTranspose}
           canPractice={canUseMusic}
           onManualReseat={async () => {
             if (!manualReseatRequestedRef.current || localTiming?.loop) return null;
@@ -1681,7 +1679,7 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
       {harmonyOpen && canUseMusic && liveSong?.harmony && <div className="musician-harmony-slot" id={harmonyPanelId}><Suspense fallback={<p className="musician-harmony-panel" role="status">Loading vocal parts…</p>}>
         <SongHarmonyPlayback key={`${liveSong.id}:${liveSong.harmony.revision}`} song={liveSong} active={keyboardActive} arrangement={harmony.arrangement} settings={harmony.settings} onSettingsChange={harmony.setSettings} error={harmony.error} barCount={remoteTimeline.length} onPlay={() => setVocalRequest(value => value + 1)} onClose={() => setHarmonyOpen(false)}
           songKey={harmonySongKey(chordChart) ?? currentAbsoluteKey}
-          transpose={harmonySongKey(chordChart) && currentAbsoluteKey ? semitoneDistance(harmonySongKey(chordChart)!, currentAbsoluteKey) : 0} />
+          transpose={liveTranspose} />
       </Suspense></div>}
       {message ? <p className="form-message">{message}</p> : null}
 
@@ -1816,7 +1814,7 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
                                     key={`${lineIndex}-${segmentIndex}-${segment.line}`}
                                     line={segment.line}
                                     showChords={showChords}
-                                    targetAbsoluteKey={currentAbsoluteKey}
+                                    targetAbsoluteKey={liveChordKey}
                                   />
                                 ))}
                               </div>
@@ -1886,7 +1884,7 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
                         key={`${lineIndex}-${segmentIndex}-${segment.line}`}
                         line={segment.line}
                         showChords={showChords}
-                        targetAbsoluteKey={currentAbsoluteKey}
+                        targetAbsoluteKey={liveChordKey}
                       />
                     ))}
                   </div>
@@ -1931,7 +1929,7 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
                           key={`${lineIndex}-${segmentIndex}-${segment.line}`}
                           line={segment.line}
                           showChords={showChords}
-                          targetAbsoluteKey={currentAbsoluteKey}
+                          targetAbsoluteKey={liveChordKey}
                         />
                       ))}
                     </div>
