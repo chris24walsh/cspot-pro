@@ -1238,7 +1238,7 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
   );
   const currentGuitarKey = guitarKey ?? (chordChart.absoluteKey ? deriveCapoKey(chordChart.absoluteKey, capo) : chordChart.capoKey ?? null);
   const currentAbsoluteKey = currentGuitarKey ? deriveAbsoluteKey(currentGuitarKey, capo) : null;
-  const baseAbsoluteKey = chordChart.absoluteKey ?? chordChart.capoKey ?? currentGuitarKey ?? MUSICAL_KEYS[0];
+  const baseAbsoluteKey = harmonySongKey(chordChart) ?? currentAbsoluteKey ?? MUSICAL_KEYS[0];
   const originalCapo = normalizeCapo(chordChart.capo);
   const originalAbsoluteKey = harmonySongKey(chordChart) ?? currentAbsoluteKey;
   const originalShapeKey = originalAbsoluteKey ? deriveCapoKey(originalAbsoluteKey, originalCapo) : chordChart.capoKey ?? null;
@@ -1816,7 +1816,7 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
                                     key={`${lineIndex}-${segmentIndex}-${segment.line}`}
                                     line={segment.line}
                                     showChords={showChords}
-                                    targetAbsoluteKey={currentGuitarKey}
+                                    targetAbsoluteKey={currentAbsoluteKey}
                                   />
                                 ))}
                               </div>
@@ -1886,7 +1886,7 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
                         key={`${lineIndex}-${segmentIndex}-${segment.line}`}
                         line={segment.line}
                         showChords={showChords}
-                        targetAbsoluteKey={currentGuitarKey}
+                        targetAbsoluteKey={currentAbsoluteKey}
                       />
                     ))}
                   </div>
@@ -1931,7 +1931,7 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
                           key={`${lineIndex}-${segmentIndex}-${segment.line}`}
                           line={segment.line}
                           showChords={showChords}
-                          targetAbsoluteKey={currentGuitarKey}
+                          targetAbsoluteKey={currentAbsoluteKey}
                         />
                       ))}
                     </div>

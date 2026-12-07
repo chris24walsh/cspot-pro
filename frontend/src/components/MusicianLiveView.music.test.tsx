@@ -849,3 +849,21 @@ it('keeps uploaded vocal parts in the saved sounding key when a capo is configur
     expect(container.querySelector('[data-testid="harmony-playback"]')?.getAttribute('data-transpose')).toBe('0');
   } finally { act(() => root.unmount()); vi.unstubAllGlobals(); vi.clearAllMocks(); }
 });
+
+it('displays sounding chords with a capo and follows changes to the sounding key', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  vi.mocked(getPresentationLiveState).mockResolvedValue({ plan_id: 'plan', index: 0, worship_coupled: false, plan_item_id: 'item', slide_offset: 0 } as Awaited<ReturnType<typeof getPresentationLiveState>>);
+  const song = { id: 'song', title: 'Carol', lyrics: '[V1]\nSing', sequence: 'V1', chords: serializeChordChart({ ...createEmptyChordChart(), absoluteKey: 'D', capoKey: 'C', capo: 2, annotations: [{ id: 'd', section: 'V1', lineIndex: 0, anchorIndex: 3, chord: 'D' }] }) } as Song;
+  const plan = { id: 'plan', items: [{ id: 'item', item_type: 'song', song_id: 'song', sequence: '1', title: song.title }] } as PlanDetail;
+  const container = document.createElement('div'), mount = document.createElement('div'), toolbar = document.createElement('div');
+  container.append(mount, toolbar); const root = createRoot(mount);
+  try {
+    await act(async () => root.render(<MusicianLiveView canUseMusic plan={plan} songs={[song]} topbarSlot={toolbar} onEditSong={() => {}} onExit={() => {}} />));
+    const picker = container.querySelector<HTMLSelectElement>('[aria-label="Choose guitar key and capo"]')!;
+    expect(picker.value).toBe('C:2');
+    await act(async () => container.querySelector<HTMLButtonElement>('.musician-page.is-current')!.click());
+    expect(container.querySelector('.musician-page.is-current .musician-chord-token')?.textContent).toBe('D');
+    await act(async () => { picker.value = 'D:0'; picker.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(container.querySelector('.musician-page.is-current .musician-chord-token')?.textContent).toBe('D');
+  } finally { act(() => root.unmount()); vi.unstubAllGlobals(); vi.clearAllMocks(); }
+});
