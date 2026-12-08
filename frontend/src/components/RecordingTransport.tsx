@@ -24,6 +24,7 @@ export const RecordingTransport = forwardRef<RecordingTransportHandle, {
 }>(function RecordingTransport({ recording, canManage = false, onTimeChange, onTrimmed, audioUrl, onEditVisuals }, ref) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const previewEnd = useRef<number | null>(null);
+  const previewJump = useRef<number | null>(null);
   const [duration, setDuration] = useState(recording.duration_seconds ?? 0);
   const [time, setTime] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -42,7 +43,7 @@ export const RecordingTransport = forwardRef<RecordingTransportHandle, {
   function seek(value: number) {
     const audio = audioRef.current;
     if (!audio || !Number.isFinite(value)) return;
-    previewEnd.current = null;
+    previewEnd.current = null; previewJump.current = null;
     const nextTime = Math.max(0, Math.min(duration, value));
     audio.currentTime = nextTime;
     setTime(nextTime);
@@ -59,7 +60,7 @@ export const RecordingTransport = forwardRef<RecordingTransportHandle, {
   async function saveTrim(replaceOriginal = false) {
     if (!validTrim || saving) return;
     audioRef.current?.pause();
-    previewEnd.current = null;
+    previewEnd.current = null; previewJump.current = null;
     setSaving(true);
     setMessage("");
     try {
@@ -85,9 +86,13 @@ export const RecordingTransport = forwardRef<RecordingTransportHandle, {
       onTimeUpdate={(event) => {
         const audio = event.currentTarget;
         if (previewEnd.current !== null && audio.currentTime >= previewEnd.current) {
-          audio.pause();
-          audio.currentTime = previewEnd.current;
-          previewEnd.current = null;
+          if (previewJump.current !== null) {
+            audio.currentTime = previewJump.current;
+          } else {
+            audio.pause();
+            audio.currentTime = previewEnd.current;
+          }
+          previewEnd.current = null; previewJump.current = null;
         }
         setTime(audio.currentTime);
         onTimeChange(audio.currentTime);
@@ -102,7 +107,7 @@ export const RecordingTransport = forwardRef<RecordingTransportHandle, {
     <div className="action-row">
       <button type="button" className="text-button" disabled={!duration} onClick={() => seek(time - 30)} aria-label="Skip back 30 seconds">−30s</button>
       <button type="button" className="primary-button" onClick={() => {
-        previewEnd.current = null;
+        previewEnd.current = null; previewJump.current = null;
         if (playing) audioRef.current?.pause(); else void play();
       }}>{playing ? "Pause" : "Play"}</button>
       <button type="button" className="text-button" disabled={!duration} onClick={() => seek(time + 30)} aria-label="Skip forward 30 seconds">+30s</button>
@@ -111,33 +116,40 @@ export const RecordingTransport = forwardRef<RecordingTransportHandle, {
       }}>{[0.75, 1, 1.25, 1.5, 2].map((speed) => <option key={speed} value={speed}>{speed}×</option>)}</select></label>
       <label>Volume <input aria-label="Recording volume" type="range" min="0" max="1" step="0.05" defaultValue="1"
         onChange={(event) => { if (audioRef.current) audioRef.current.volume = Number(event.target.value); }} /></label>
-      {canManage && onEditVisuals ? <button type="button" className="text-button responsive-action-button" aria-label="Edit visuals" title="Edit visuals" disabled={!duration || saving} onClick={() => { audioRef.current?.pause(); previewEnd.current = null; onEditVisuals(); }}><Pencil size={15} aria-hidden="true" /> <span className="responsive-action-label">Edit visuals</span></button> : null}
+      {canManage && onEditVisuals ? <button type="button" className="text-button responsive-action-button" aria-label="Edit visuals" title="Edit visuals" disabled={!duration || saving} onClick={() => { audioRef.current?.pause(); previewEnd.current = null; previewJump.current = null; onEditVisuals(); }}><Pencil size={15} aria-hidden="true" /> <span className="responsive-action-label">Edit visuals</span></button> : null}
       {canManage ? <button type="button" className="text-button" disabled={!duration || saving} onClick={() => {
-        previewEnd.current = null;
+        previewEnd.current = null; previewJump.current = null;
         if (!trimOpen) { setStart("0:00"); setEnd(recordingTime(duration)); }
         setTrimOpen(!trimOpen);
       }}>{trimOpen ? "Cancel trim" : "Trim recording"}</button> : null}
     </div>
     {canManage && trimOpen ? <fieldset className="recording-trim" disabled={saving}>
       <legend>Trim recording</legend>
-      <label>Action <select aria-label="Trim action" value={removeSelection ? "remove" : "keep"} onChange={(event) => { previewEnd.current = null; setRemoveSelection(event.target.value === "remove"); }}>
+      <label>Action <select aria-label="Trim action" value={removeSelection ? "remove" : "keep"} onChange={(event) => { previewEnd.current = null; previewJump.current = null; setRemoveSelection(event.target.value === "remove"); }}>
         <option value="keep">Keep selected part</option>
         <option value="remove">Remove selected part</option>
       </select></label>
       <div className="action-row">
-        <label>Start (m:ss) <input aria-label="Trim start" value={start} onChange={(event) => { previewEnd.current = null; setStart(event.target.value); }} /></label>
-        <button className="text-button" type="button" onClick={() => setStart(recordingTime(time))}>Set start here</button>
-        <label>End (m:ss) <input aria-label="Trim end" value={end} onChange={(event) => { previewEnd.current = null; setEnd(event.target.value); }} /></label>
-        <button className="text-button" type="button" onClick={() => setEnd(recordingTime(time))}>Set end here</button>
+        <label>Start (m:ss) <input aria-label="Trim start" value={start} onChange={(event) => { previewEnd.current = null; previewJump.current = null; setStart(event.target.value); }} /></label>
+        <button className="text-button" type="button" onClick={() => { previewEnd.current = null; previewJump.current = null; setStart(recordingTime(time)); }}>Set start here</button>
+        <label>End (m:ss) <input aria-label="Trim end" value={end} onChange={(event) => { previewEnd.current = null; previewJump.current = null; setEnd(event.target.value); }} /></label>
+        <button className="text-button" type="button" onClick={() => { previewEnd.current = null; previewJump.current = null; setEnd(recordingTime(time)); }}>Set end here</button>
       </div>
       <p>{validTrim ? removeSelection ? `Remove ${recordingTime(endSeconds - startSeconds)}; keep ${recordingTime(duration - (endSeconds - startSeconds))}. Audio before and after the selection will be joined. Repeat to remove more sections.` : `Keep ${recordingTime(endSeconds - startSeconds)}.` : "Enter valid m:ss times, selecting at least one second and keeping at least one second of the recording."}</p>
       <div className="action-row">
+        {removeSelection ? <button className="text-button" type="button" disabled={!validTrim} onClick={() => {
+          seek(Math.max(0, startSeconds - 5));
+          if (startSeconds === 0) seek(endSeconds);
+          else { previewEnd.current = startSeconds; previewJump.current = endSeconds; }
+          void play();
+        }}>Preview cut</button> : <>
         <button className="text-button" type="button" disabled={!validTrim} onClick={() => {
           seek(startSeconds); previewEnd.current = endSeconds; void play();
         }}>Preview selection</button>
         <button className="text-button" type="button" disabled={!validTrim} onClick={() => {
           seek(Math.max(startSeconds, endSeconds - 5)); previewEnd.current = endSeconds; void play();
         }}>Preview last 5 seconds</button>
+        </>}
         <button className="text-button" type="button" disabled={!validTrim} onClick={() => void saveTrim()}>{saving ? "Saving…" : "Save as copy"}</button>
         <button className="primary-button" type="button" disabled={!validTrim} onClick={() => void saveTrim(true)}>{saving ? "Replacing…" : "Replace original"}</button>
       </div>

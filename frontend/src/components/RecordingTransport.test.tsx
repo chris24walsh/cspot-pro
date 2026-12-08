@@ -78,8 +78,34 @@ describe("recording transport", () => {
       await view.click("+30s");
       await view.click("Set end here");
       expect(view.host.textContent).toContain("Remove 0:30; keep 1:00");
+      await view.click("Preview cut");
+      const audio = view.host.querySelector("audio")!;
+      expect(audio.currentTime).toBe(25);
+      await act(async () => { audio.currentTime = 30.1; audio.dispatchEvent(new Event("timeupdate")); });
+      expect(audio.currentTime).toBe(60);
+      expect(audio.pause).not.toHaveBeenCalled();
+      expect(view.onTimeChange).toHaveBeenLastCalledWith(60);
+      await act(async () => { audio.currentTime = 65; audio.dispatchEvent(new Event("timeupdate")); });
+      expect(audio.currentTime).toBe(65);
+      expect(audio.pause).not.toHaveBeenCalled();
       await view.click("Save as copy");
       expect(trimBroadcastRecording).toHaveBeenLastCalledWith("recording", 30, 60, false, true);
+    } finally { await view.close(); }
+  });
+
+  it("previews a cut at the beginning by playing from its end", async () => {
+    const view = await mount(true);
+    try {
+      await view.click("Trim recording");
+      const select = view.host.querySelector<HTMLSelectElement>('[aria-label="Trim action"]')!;
+      await act(async () => { select.value = "remove"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+      await view.click("+30s");
+      await view.click("Set end here");
+      await view.click("Preview cut");
+      const audio = view.host.querySelector("audio")!;
+      expect(audio.currentTime).toBe(30);
+      expect(audio.play).toHaveBeenCalled();
+      expect(audio.pause).not.toHaveBeenCalled();
     } finally { await view.close(); }
   });
 
