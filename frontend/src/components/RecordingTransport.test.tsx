@@ -62,8 +62,25 @@ describe("recording transport", () => {
       expect(audio.currentTime).toBe(60);
       expect(audio.pause).toHaveBeenCalled();
       await view.click("Save as copy");
-      expect(trimBroadcastRecording).toHaveBeenCalledWith("recording", 30, 60, false);
+      expect(trimBroadcastRecording).toHaveBeenCalledWith("recording", 30, 60, false, false);
       expect(view.onTrimmed).toHaveBeenCalledWith(copy, false);
     } finally { await view.close(); }
   });
+  it("removes a marked middle section and rejects removing the whole recording", async () => {
+    const view = await mount(true);
+    try {
+      await view.click("Trim recording");
+      const select = view.host.querySelector<HTMLSelectElement>('[aria-label="Trim action"]')!;
+      await act(async () => { select.value = "remove"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+      expect([...view.host.querySelectorAll("button")].find(b => b.textContent === "Save as copy")!.disabled).toBe(true);
+      await view.click("+30s");
+      await view.click("Set start here");
+      await view.click("+30s");
+      await view.click("Set end here");
+      expect(view.host.textContent).toContain("Remove 0:30; keep 1:00");
+      await view.click("Save as copy");
+      expect(trimBroadcastRecording).toHaveBeenLastCalledWith("recording", 30, 60, false, true);
+    } finally { await view.close(); }
+  });
+
 });

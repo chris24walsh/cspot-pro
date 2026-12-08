@@ -956,7 +956,7 @@ export function BroadcastManager({
         canManage={canManage} onTrimmed={(copy, replaced) => {
           setRecordings((current) => replaced ? current.map((item) => item.id === copy.id ? copy : item) : [copy, ...current]);
           setPlayingRecording(copy);
-          setMessage(replaced ? "Recording replaced with the trimmed selection." : "Trimmed copy saved.");
+          setMessage(replaced ? "Recording replaced with the edited audio." : "Trimmed copy saved.");
         }} /> : null}
       {confirmationDialog}
     </form>

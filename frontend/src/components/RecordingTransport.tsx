@@ -30,12 +30,14 @@ export const RecordingTransport = forwardRef<RecordingTransportHandle, {
   const [trimOpen, setTrimOpen] = useState(false);
   const [start, setStart] = useState("0:00");
   const [end, setEnd] = useState(recordingTime(duration));
+  const [removeSelection, setRemoveSelection] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const startSeconds = parseRecordingTime(start);
   const endSeconds = parseRecordingTime(end);
   const validTrim = Number.isFinite(startSeconds) && Number.isFinite(endSeconds)
-    && startSeconds >= 0 && endSeconds <= duration && endSeconds - startSeconds >= 1;
+    && startSeconds >= 0 && endSeconds <= duration && endSeconds - startSeconds >= 1
+    && (!removeSelection || duration - (endSeconds - startSeconds) >= 1);
 
   function seek(value: number) {
     const audio = audioRef.current;
@@ -61,8 +63,8 @@ export const RecordingTransport = forwardRef<RecordingTransportHandle, {
     setSaving(true);
     setMessage("");
     try {
-      const copy = await trimBroadcastRecording(recording.id, startSeconds, endSeconds, replaceOriginal);
-      setMessage(replaceOriginal ? "Recording replaced with the trimmed selection." : "Trimmed copy saved.");
+      const copy = await trimBroadcastRecording(recording.id, startSeconds, endSeconds, replaceOriginal, removeSelection);
+      setMessage(replaceOriginal ? "Recording replaced with the edited audio." : "Trimmed copy saved.");
       setTrimOpen(false);
       onTrimmed?.(copy, replaceOriginal);
     } catch (error) {
@@ -117,14 +119,18 @@ export const RecordingTransport = forwardRef<RecordingTransportHandle, {
       }}>{trimOpen ? "Cancel trim" : "Trim recording"}</button> : null}
     </div>
     {canManage && trimOpen ? <fieldset className="recording-trim" disabled={saving}>
-      <legend>Keep this part of the recording</legend>
+      <legend>Trim recording</legend>
+      <label>Action <select aria-label="Trim action" value={removeSelection ? "remove" : "keep"} onChange={(event) => { previewEnd.current = null; setRemoveSelection(event.target.value === "remove"); }}>
+        <option value="keep">Keep selected part</option>
+        <option value="remove">Remove selected part</option>
+      </select></label>
       <div className="action-row">
         <label>Start (m:ss) <input aria-label="Trim start" value={start} onChange={(event) => { previewEnd.current = null; setStart(event.target.value); }} /></label>
         <button className="text-button" type="button" onClick={() => setStart(recordingTime(time))}>Set start here</button>
         <label>End (m:ss) <input aria-label="Trim end" value={end} onChange={(event) => { previewEnd.current = null; setEnd(event.target.value); }} /></label>
         <button className="text-button" type="button" onClick={() => setEnd(recordingTime(time))}>Set end here</button>
       </div>
-      <p>{validTrim ? `Keep ${recordingTime(endSeconds - startSeconds)}.` : "Enter valid m:ss times, keeping at least one second within the recording."}</p>
+      <p>{validTrim ? removeSelection ? `Remove ${recordingTime(endSeconds - startSeconds)}; keep ${recordingTime(duration - (endSeconds - startSeconds))}. Audio before and after the selection will be joined. Repeat to remove more sections.` : `Keep ${recordingTime(endSeconds - startSeconds)}.` : "Enter valid m:ss times, selecting at least one second and keeping at least one second of the recording."}</p>
       <div className="action-row">
         <button className="text-button" type="button" disabled={!validTrim} onClick={() => {
           seek(startSeconds); previewEnd.current = endSeconds; void play();

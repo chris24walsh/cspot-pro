@@ -149,7 +149,8 @@ def test_failed_trim_cleans_partial_copy_and_preserves_original(source, monkeypa
     session.rollback.assert_called_once()
 
 
-def test_real_audio_trim_preserves_original_and_selected_duration(tmp_path):
+@pytest.mark.parametrize("remove_selection", [False, True])
+def test_real_audio_trim_preserves_original_and_selected_duration(tmp_path, remove_selection):
     import shutil
     import subprocess
 
@@ -184,7 +185,65 @@ def test_real_audio_trim_preserves_original_and_selected_duration(tmp_path):
         audio_file_path=str(path),
         file_name=path.name,
     )
-    copy = create_trimmed_recording(Mock(), recording, 1, 4, [], "admin")
+    copy = create_trimmed_recording(
+        Mock(), recording, 1, 4, [], "admin", remove_selection=remove_selection
+    )
     assert _media_duration(Path(copy.file_path)) == pytest.approx(3, abs=0.1)
     assert path.read_bytes() == original
     assert copy.size_bytes > 0
+
+
+def test_middle_cut_rebases_slides_and_splits_visuals(source, monkeypatch):
+    monkeypatch.setattr(
+        "app.modules.broadcast.recording_trim._media_duration",
+        lambda path: 100 if path.name == "original.webm" else 80,
+    )
+
+    def encode(command, **kwargs):
+        assert "concat=n=2:v=0:a=1" in command[command.index("-filter_complex") + 1]
+        Path(command[-1]).write_bytes(b"cut audio")
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr("app.modules.broadcast.recording_trim.subprocess.run", encode)
+    source.visual_segments_json = json.dumps(
+        [
+            {
+                "id": "image",
+                "kind": "image",
+                "file_ids": ["a"],
+                "start_seconds": 5,
+                "end_seconds": 90,
+            },
+        ]
+    )
+    copy = create_trimmed_recording(
+        Mock(),
+        source,
+        20,
+        40,
+        [
+            {"at": 0, "slide_offset": 0},
+            {"at": 30, "slide_offset": 1},
+            {"at": 50, "slide_offset": 2},
+        ],
+        "admin",
+        timeline_is_display_time=True,
+        remove_selection=True,
+    )
+    assert json.loads(copy.timeline_json) == [
+        {"at": 0, "slide_offset": 0},
+        {"at": 20, "slide_offset": 1},
+        {"at": 30, "slide_offset": 2},
+    ]
+    segments = json.loads(copy.visual_segments_json)
+    assert [(s["start_seconds"], s["end_seconds"]) for s in segments] == [(5, 20), (20, 70)]
+    assert len({s["id"] for s in segments}) == 2
+
+
+def test_cannot_remove_entire_recording(source, monkeypatch):
+    monkeypatch.setattr("app.modules.broadcast.recording_trim._media_duration", lambda path: 100)
+    run = Mock()
+    monkeypatch.setattr("app.modules.broadcast.recording_trim.subprocess.run", run)
+    with pytest.raises(ValueError, match="Keep at least"):
+        create_trimmed_recording(Mock(), source, 0, 100, [], "admin", remove_selection=True)
+    run.assert_not_called()

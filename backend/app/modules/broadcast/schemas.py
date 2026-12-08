@@ -194,6 +194,7 @@ class BroadcastRecordingStart(BaseModel):
 
 
 class BroadcastRecordingTrim(BaseModel):
+    remove_selection: bool = False
     start_seconds: float = Field(ge=0, allow_inf_nan=False)
     end_seconds: float = Field(gt=0, allow_inf_nan=False)
     replace_original: bool = False

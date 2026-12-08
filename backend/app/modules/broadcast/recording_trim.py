@@ -41,6 +41,7 @@ def create_trimmed_recording(
     user_id: str,
     replace_original: bool = False,
     timeline_is_display_time: bool = False,
+    remove_selection: bool = False,
 ) -> BroadcastRecording:
     if recording.status != "ready":
         raise ValueError("Only finished recordings can be trimmed")
@@ -58,16 +59,27 @@ def create_trimmed_recording(
     end = min(end, duration)
     if end - start < 1:
         raise ValueError("Select at least one second within the recording")
+    ranges = [(0.0, start), (end, duration)] if remove_selection else [(start, end)]
+    ranges = [(a, b) for a, b in ranges if b > a]
+    if sum(b - a for a, b in ranges) < 1:
+        raise ValueError("Keep at least one second of the recording")
     output = path.with_name(f"sermon-trimmed-{uuid4().hex}.webm")
     backup: Path | None = None
     try:
-        result = subprocess.run(
-            [
-                "ffmpeg",
-                "-nostdin",
-                "-hide_banner",
-                "-loglevel",
-                "error",
+        command = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error"]
+        if remove_selection:
+            command += ["-i", str(path)]
+            filters = [
+                f"[0:a:0]atrim=start={a:.3f}:end={b:.3f},asetpts=PTS-STARTPTS[a{i}]"
+                for i, (a, b) in enumerate(ranges)
+            ]
+            filters.append(
+                "".join(f"[a{i}]" for i in range(len(ranges)))
+                + f"concat=n={len(ranges)}:v=0:a=1[out]"
+            )
+            command += ["-filter_complex", ";".join(filters), "-map", "[out]"]
+        else:
+            command += [
                 "-ss",
                 f"{start:.3f}",
                 "-i",
@@ -76,56 +88,64 @@ def create_trimmed_recording(
                 f"{end - start:.3f}",
                 "-map",
                 "0:a:0",
-                "-vn",
-                "-c:a",
-                "libopus",
-                "-b:a",
-                "48k",
-                str(output),
-            ],
-            capture_output=True,
-            timeout=300,
-            check=False,
-        )
+            ]
+        command += ["-vn", "-c:a", "libopus", "-b:a", "48k", str(output)]
+        result = subprocess.run(command, capture_output=True, timeout=300, check=False)
         actual_duration = _media_duration(output) if output.is_file() else None
         if result.returncode or actual_duration is None or actual_duration <= 0:
             raise RuntimeError("Could not trim recording audio")
-        rebased_timeline = trimmed_timeline(
-            timeline,
-            start,
-            end,
-            0 if timeline_is_display_time or recording.source == "trimmed-sermon" else 1.5,
-        )
+        rebased_timeline = []
         segments = json.loads(recording.visual_segments_json or "[]")
         rebased_segments = []
-        for segment in segments:
-            a, b = max(start, segment["start_seconds"]), min(end, segment["end_seconds"])
-            if a >= b:
-                continue
-            rebased = {**segment, "start_seconds": a - start, "end_seconds": b - start}
-            if segment["kind"] == "montage" and a > segment["start_seconds"]:
-                dwell = segment.get("dwell_seconds") or 5
-                elapsed = a - segment["start_seconds"]
-                index = math.floor(elapsed / dwell + 1e-9)
-                ids = segment["file_ids"]
-                phase = max(0.0, elapsed - index * dwell)
-                remaining = dwell - phase
-                split = min(b, a + remaining)
-                first = {
-                    **rebased,
-                    "id": uuid4().hex,
-                    "kind": "image",
-                    "file_ids": [ids[index % len(ids)]],
-                    "dwell_seconds": None,
-                    "end_seconds": split - start,
-                }
-                rebased_segments.append(first)
-                if split >= b:
+        offset = 0.0
+        for range_start, range_end in ranges:
+            rebased_timeline.extend(
+                {**event, "at": round(event["at"] + offset, 3)}
+                for event in trimmed_timeline(
+                    timeline,
+                    range_start,
+                    range_end,
+                    0 if timeline_is_display_time or recording.source == "trimmed-sermon" else 1.5,
+                )
+            )
+            for segment in segments:
+                a, b = (
+                    max(range_start, segment["start_seconds"]),
+                    min(range_end, segment["end_seconds"]),
+                )
+                if a >= b:
                     continue
-                rebased["start_seconds"] = split - start
-                index = (index + 1) % len(ids)
-                rebased["file_ids"] = ids[index:] + ids[:index]
-            rebased_segments.append(rebased)
+                rebased = {
+                    **segment,
+                    "id": uuid4().hex,
+                    "start_seconds": offset + a - range_start,
+                    "end_seconds": offset + b - range_start,
+                }
+                if segment["kind"] == "montage" and a > segment["start_seconds"]:
+                    dwell = segment.get("dwell_seconds") or 5
+                    elapsed = a - segment["start_seconds"]
+                    index = math.floor(elapsed / dwell + 1e-9)
+                    ids = segment["file_ids"]
+                    phase = max(0.0, elapsed - index * dwell)
+                    remaining = dwell - phase
+                    split = min(b, a + remaining)
+                    first = {
+                        **rebased,
+                        "id": uuid4().hex,
+                        "kind": "image",
+                        "file_ids": [ids[index % len(ids)]],
+                        "dwell_seconds": None,
+                        "end_seconds": offset + split - range_start,
+                    }
+                    rebased_segments.append(first)
+                    if split >= b:
+                        continue
+                    rebased["start_seconds"] = offset + split - range_start
+                    index = (index + 1) % len(ids)
+                    rebased["file_ids"] = ids[index:] + ids[:index]
+                rebased_segments.append(rebased)
+            offset += range_end - range_start
+        start = ranges[0][0]
         if replace_original:
             backup = path.with_name(f".{path.name}.{uuid4().hex}.backup")
             path.replace(backup)
@@ -167,7 +187,7 @@ def create_trimmed_recording(
             started_at=recording.started_at + timedelta(seconds=start)
             if recording.started_at
             else None,
-            ended_at=recording.started_at + timedelta(seconds=end)
+            ended_at=recording.started_at + timedelta(seconds=start + actual_duration)
             if recording.started_at
             else None,
             end_reason="Trimmed copy",

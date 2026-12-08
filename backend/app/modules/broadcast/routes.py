@@ -479,6 +479,7 @@ def trim_recording(
             current_user.id,
             replace_original=payload.replace_original,
             timeline_is_display_time=True,
+            remove_selection=payload.remove_selection,
         )
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error

@@ -1206,7 +1206,9 @@ media is permanently cleaned up after one year.
 The sermon player includes a full-width seek bar, ±30-second skips, playback speed,
 and volume controls. Broadcast admins can select start/end times, mark the current
 playhead, preview the selection or its final five seconds, and either replace the
-original or save a separate copy. The trim endpoint requires `broadcast:use`, validates
+original or save a separate copy. Choose **Remove selected part** to cut a middle
+section and join the audio on either side; repeat for further cuts. Slides and visual
+overlays are rebased across each join. The trim endpoint requires `broadcast:use`, validates
 against the audio duration, and retains compact mono Opus at 48 kbps. Replacement
 uses a temporary backup and restores the original if media or database work fails. Slide
 snapshots are retained and timings are rebased; `trimmed-sermon` copies contain

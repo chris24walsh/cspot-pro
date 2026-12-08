@@ -1940,11 +1940,12 @@ export async function selectCustomProviderMatch(matchId: string): Promise<Custom
   });
 }
 
-export function trimBroadcastRecording(recordingId: string, startSeconds: number, endSeconds: number, replaceOriginal = false) {
+export function trimBroadcastRecording(recordingId: string, startSeconds: number, endSeconds: number, replaceOriginal = false, removeSelection = false) {
   return sendJson<BroadcastRecording>(`/api/v1/broadcast/recordings/${recordingId}/trim`, "POST", {
     start_seconds: startSeconds,
     end_seconds: endSeconds,
     replace_original: replaceOriginal,
+    remove_selection: removeSelection,
   }, { timeoutMs: 330000 });
 }
 
