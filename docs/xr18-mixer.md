@@ -1,7 +1,8 @@
 # XR18 local mixer control
 
-Open **Broadcast → Mixer** for the XR18 desk. The retired software broadcast audio mixer (see `archive/software-audio-mixer`)
-continues below it and controls cspot's recording/listening mix separately.
+Open **Broadcast → Mixer** for the XR18 desk. Headphone monitoring uses configured
+audio capture feeds and continues across workspaces. The retired software mixer
+is retained only under `archive/software-audio-mixer`.
 
 The installed XR18V2 was discovered on 17 October 2026 at `192.168.2.141`, firmware
 `1.19`. Reserve its DHCP address on the router. The XR18 network switch must be
@@ -192,3 +193,24 @@ Physical preamp gain commands snap to the XR18's 0.5 dB steps before sending
 and displaying the pending value. Hardware readback confirms that representable
 value, preventing false failures when a continuous drag falls between gain steps.
 Unconfirmed changes identify the affected control in the dashboard warning.
+
+
+## Operator safeguards and listening
+
+Automatic scene cues now preserve room faders and use their working levels for
+linked stream sends; they select routing and channel mutes. Explicit scene apply
+still recalls the saved preset. Switching Auto off or back on for an unchanged
+scene retains manual levels. Gain and phantom power remain outside scene control.
+
+Tap a fader (double-click or press Enter with a keyboard) for opaque full-screen
+fine control, including Mute and a side Level/Gain switch. Soft ceilings are
+0 dB level/USB trim and +30 dB analog gain; **Allow boost** lifts the popup ceiling
+until it closes. These are control safeguards, not acoustic feedback detection.
+Landscape desks start with menus hidden; the sliders button restores them.
+Unconfirmed changes remain available under collapsed sync details.
+
+**Listen** selects Livestream or Main mix. **Feeds** assigns a configured audio
+capture to each target and remembers that mapping on the device. Main mix is
+unavailable until a separate Main LR capture exists; OSC carries control data,
+not audio. Headphone playback persists across app navigation and yields to audible
+service media and local Worship Live playback, resuming when that playback stops.

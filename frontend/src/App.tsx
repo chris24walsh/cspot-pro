@@ -39,6 +39,7 @@ import {
 import { isMediaOutputLocation, isNetworkDisplayLocation } from "./browserRouting";
 import { useDurableChange, useDurableChangePolling } from "./changePolling";
 import { AuthScreen } from "./components/AuthScreen";
+import { MixerListeningPlayer } from "./components/MixerListening";
 import { Xr18MixerPanel } from "./components/Xr18MixerPanel";
 import { BroadcastManager } from "./components/BroadcastManager";
 import { PresentationOutput } from "./components/PresentationOutput";
@@ -443,6 +444,7 @@ function App() {
   return (
     <main className={`shell ${mobileOrTabletDevice ? "is-mobile-device" : ""} ${tabletDevice ? "is-tablet-device" : ""} ${appImmersive ? "is-app-immersive" : ""}`}>
       <ToastViewport />
+      {canUseMixer && <MixerListeningPlayer />}
       <aside
         className="sidebar"
         aria-label="Primary"

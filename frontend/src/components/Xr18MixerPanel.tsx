@@ -4,7 +4,8 @@ import { buildAbsoluteApiUrl } from '../api';
 import { displayValue, emptyMixer, fromWire, mixerCommandValue, mixerRequest, physicalHeadamp, toWire, type MixerParameter, type MixerState, type MixerStrip } from '../xr18';
 import { MixerAutomationPanel } from './MixerAutomationPanel';
 import { MixerSceneControls, type DeskStreamControl } from './MixerSceneControls';
-import { MixerFader } from './MixerFader';
+import { MixerFader, type FaderControl } from './MixerFader';
+import { MixerListeningControls } from './MixerListening';
 import { MixerCommandQueue } from '../mixerCommands';
 import { mixerBankSize } from '../mixerLayout';
 import './Xr18MixerPanel.css';
@@ -47,6 +48,14 @@ export function Xr18MixerPanel({ embeddedExpanded = false, headerControls }: { e
   const [balanceBusy, setBalanceBusy] = useState(false);
   const [bank, setBank] = useState('inputs');
   const [page, setPage] = useState('desk');
+  const [fadersOnly, setFadersOnly] = useState(() => !!window.matchMedia?.('(orientation: landscape) and (max-height: 600px)').matches);
+  useEffect(() => {
+    const query = window.matchMedia?.('(orientation: landscape) and (max-height: 600px)');
+    if (!query) return;
+    const update = () => setFadersOnly(query.matches);
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
   const [scrollEdges, setScrollEdges] = useState({ start: true, end: false });
   const stripScrollRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(1200);
@@ -92,6 +101,16 @@ export function Xr18MixerPanel({ embeddedExpanded = false, headerControls }: { e
     scroller?.scrollBy({ left: direction * scroller.clientWidth, behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
   const [selected, setSelected] = useState('/ch/01');
+  const [activeChannels, setActiveChannels] = useState<string[]>([]);
+  const activeChannelKey = activeChannels.join(',');
+  useEffect(() => {
+    if (!activeChannels.length || page !== 'desk') return;
+    if (bank !== 'inputs' && bank !== 'all') { setBank('inputs'); return; }
+    const scroller = stripScrollRef.current;
+    const strip = Array.from(scroller?.querySelectorAll<HTMLElement>('[data-strip-id]') ?? [])
+      .find(node => activeChannels.includes(node.dataset.stripId ?? ''));
+    if (strip && scroller) scroller.scrollTo?.({ left: strip.offsetLeft - scroller.offsetLeft, behavior: 'smooth' });
+  }, [activeChannelKey, bank, page]);
   const [sendBus, setSendBus] = useState('');
   const [stripModes, setStripModes] = useState<Record<string, StripMode>>({});
   const [group, setGroup] = useState('Input');
@@ -104,18 +123,18 @@ export function Xr18MixerPanel({ embeddedExpanded = false, headerControls }: { e
     action: () => Promise<void>;
   } | null>(null);
   useEffect(() => {
-    if (!focused || embeddedExpanded) return;
+    if (!fadersOnly && (!focused || embeddedExpanded)) return;
     const previous = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const escape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !dialog) setFocused(false);
+      if (event.key === 'Escape' && !dialog) { setFocused(false); setFadersOnly(false); }
     };
     window.addEventListener('keydown', escape);
     return () => {
       document.body.style.overflow = previous;
       window.removeEventListener('keydown', escape);
     };
-  }, [focused, dialog, embeddedExpanded]);
+  }, [focused, fadersOnly, dialog, embeddedExpanded]);
   const commandQueue = useRef<MixerCommandQueue | null>(null);
   const sequence = useRef(0);
   const latestSequence = useRef(new Map<string, number>());
@@ -386,10 +405,21 @@ export function Xr18MixerPanel({ embeddedExpanded = false, headerControls }: { e
     const format = (wire: number) => mode === 'balance'
       ? Math.abs(wire - .5) < .001 ? 'Centre' : `${wire < .5 ? 'L' : 'R'} ${Math.round(Math.abs(wire - .5) * 200)}%`
       : spec ? displayValue(spec, wire) : '—';
+    const popupControl = (target: 'level' | 'gain'): FaderControl | undefined => {
+      const targetPath = target === 'gain' ? gainPath : levelPath;
+      const targetSpec = targetPath ? catalog.parameters[targetPath] : undefined;
+      if (!targetPath || !targetSpec) return undefined;
+      const targetValue = controlValue(targetPath);
+      return { label: `${name} ${target === 'gain' ? 'gain' : 'fader'}`, value: Number(targetValue ?? 0),
+        valueText: displayValue(targetSpec, targetValue), disabled: !enabled || targetValue === undefined,
+        resetValue: toWire(targetSpec, 0), resetLabel: '0 dB',
+        formatValue: wire => displayValue(targetSpec, wire), onChange: wire => change(targetPath, wire),
+        softMax: toWire(targetSpec, target === 'gain' && !usb ? 30 : 0) };
+    };
     const ticks = mode === 'balance' ? [[1, 'R'], [.5, 'C'], [0, 'L']] as const
       : spec ? (mode === 'gain' ? [spec.max, (spec.max + spec.min) / 2, 0, spec.min] : [10, 0, -10, -30, -90])
         .map(db => [toWire(spec, db), db === -90 ? '−∞' : db > 0 ? `+${db}` : String(db)] as const) : [];
-    return <article key={strip.id} className={`xr-strip ${selected === strip.id ? 'is-selected' : ''} ${master ? 'xr-master' : ''}`} style={{ borderTopColor: colors[color] }}>
+    return <article key={strip.id} className={`xr-strip ${selected === strip.id ? 'is-selected' : ''} ${master ? 'xr-master' : ''}`} style={{ borderTopColor: colors[color] }} data-strip-id={strip.id}>
       <button type="button" className="xr-strip-name" title={`Select ${name}`} aria-label={`Select ${name}`} aria-pressed={selected === strip.id} onClick={() => { setSelected(strip.id); setPage('desk'); }}><small>{streamMaster ? 'Stream master' : strip.name}</small><strong>{name}</strong></button>
       <div className="xr-strip-status">{!enabled ? state.recalling ? 'Recalling snapshot…' : state.connected ? 'Reconnecting…' : 'Mixer offline' : mode === 'gain' && !usb && headamp === null && typeof state.values[strip.id + '/config/insrc'] === 'number' ? 'NO ANALOG INPUT' : fader === undefined ? 'Reading level…' : path && (path in drafts || state.pending.includes(path)) ? 'Sending…' : mode === 'gain' ? usb ? 'USB RETURN' : headamp ? `INPUT ${Number(headamp.split('/')[2])} PREAMP` : 'NO ANALOG INPUT' : sends && mode === 'level' ? `→ ${Number(sendBus) <= 6 ? 'Bus ' + Number(sendBus) : 'FX ' + (Number(sendBus) - 6)}` : mode === 'balance' ? 'LEFT / RIGHT' : mixOutput === 'stream' && (streamChannel || master) ? 'LIVESTREAM' : 'ROOM'}</div>
       <div className="xr-strip-accordion">
@@ -401,7 +431,11 @@ export function Xr18MixerPanel({ embeddedExpanded = false, headerControls }: { e
           {mode === section && <div className="xr-strip-control">
             <div className="xr-fader-area"><div className="xr-meter" role="meter" aria-label={`${name} level`} aria-valuemin={-90} aria-valuemax={0} aria-valuenow={level ?? -90}><div style={{height: `${level === undefined ? 0 : Math.max(0, Math.min(100, (level + 90) / 90 * 100))}%`}} /></div>
               <MixerFader key={path ?? mode} label={`${name} ${mode === 'level' ? sends ? 'send' : 'fader' : mode === 'gain' ? usb ? 'USB trim' : 'gain' : 'balance'}`} value={value} valueText={fader === undefined ? '—' : format(value)} disabled={disabled}
-                touchExpand resetValue={resetValue} resetLabel={resetLabel} formatValue={format} onChange={next => { if (path) change(path, next); }} />
+                touchExpand muted={on === 0} muteDisabled={!enabled || on === undefined}
+                onMute={() => { change(mix + '/on', on === 0 ? 1 : 0); if (streamMaster) change(`/bus/${(balance?.bus ?? 5) + 1}/mix/on`, on === 0 ? 1 : 0); }}
+                alternate={mode === 'level' && modes.includes('gain') ? popupControl('gain') : mode === 'gain' ? popupControl('level') : undefined}
+                modeLabel={modeLabel} softMax={spec && mode !== 'balance' ? toWire(spec, mode === 'gain' && !usb ? 30 : 0) : undefined}
+                resetValue={resetValue} resetLabel={resetLabel} formatValue={format} onChange={next => { if (path) change(path, next); }} />
               <div className="xr-scale xr-positioned-scale">{ticks.map(([wire, label], index) => <span key={index} style={{top: `${(1 - wire) * 100}%`}}>{label}</span>)}</div>
             </div>
             <output className="xr-db" aria-label={`${name} ${modeLabel} value`}>{fader === undefined ? '—' : format(value)}</output>
@@ -437,7 +471,7 @@ export function Xr18MixerPanel({ embeddedExpanded = false, headerControls }: { e
       </>}
     </nav>;
   }
-  return <section ref={dashboardRef} className={`xr-dashboard ${focused ? 'is-focused' : ''} ${embeddedExpanded ? 'is-embedded-expanded' : ''}`} data-fit={page === 'desk' && !showEditor && !showSetup ? 'desk' : undefined} data-layout={compact ? 'compact' : 'wide'} aria-label="XR18 mixer dashboard" onKeyDown={event => {
+  return <section ref={dashboardRef} className={`xr-dashboard ${focused ? 'is-focused' : ''} ${fadersOnly && page === 'desk' ? 'is-faders-only' : ''} ${embeddedExpanded ? 'is-embedded-expanded' : ''}`} data-fit={page === 'desk' && !showEditor && !showSetup ? 'desk' : undefined} data-layout={compact ? 'compact' : 'wide'} aria-label="XR18 mixer dashboard" onKeyDown={event => {
     // The desk lives inside Broadcast settings: editing must not submit that form.
     if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
       event.preventDefault();
@@ -445,11 +479,14 @@ export function Xr18MixerPanel({ embeddedExpanded = false, headerControls }: { e
       event.target.blur();
     }
   }}>
+    {fadersOnly && page === 'desk' && <button type="button" className="xr-desk-chrome-toggle" aria-label="Show mixer menus" title="Show mixer menus" aria-pressed onClick={() => setFadersOnly(false)}><SlidersHorizontal size={17} /></button>}
     <header className="xr-header">{focused ? renderMenus() : <div><div className="xr-title"><SlidersHorizontal size={21} /><h2>XR18 <span>Live desk</span></h2></div><small>{state.identity.length ? `${state.identity[1]} · ${state.identity[2]} · Firmware ${state.identity[3]}` : 'Local Ethernet control · OSC / UDP'}</small></div>}<div className="xr-connection" title={state.syncing ? 'Reading desk…' : state.recalling ? 'Recalling snapshot…' : state.connected ? streamOnline ? 'Connected' : 'Reconnecting' : 'Mixer offline'}><span className={`xr-led ${state.connected && streamOnline ? 'is-live' : ''}`} /><strong>{!streamOnline ? 'Reconnecting' : state.connected ? 'Connected' : state.host ? 'Mixer offline' : 'Not connected'}</strong></div><div className="xr-header-actions">{headerControls}
+      {!fadersOnly && page === 'desk' && <button type="button" aria-label="Show faders only" title="Show faders only" onClick={() => setFadersOnly(true)}><SlidersHorizontal size={17} /><span className="xr-action-label">Faders only</span></button>}
       <button type="button" title={showSetup ? 'Hide connection settings' : 'Connection settings'} aria-label="Connection settings" aria-expanded={showSetup} aria-controls="xr-connection-settings" onClick={() => { setSetupOpen(!showSetup); setEditorOpen(false); }}><Settings2 size={18} /><span className="xr-action-label">Setup</span></button>
       {!embeddedExpanded && <button type="button" title={focused ? 'Exit expanded desk' : 'Expand desk to fill screen'} aria-label={focused ? 'Exit expanded desk' : 'Expand desk'} aria-pressed={focused} onClick={() => { setFocused(!focused); setSetupOpen(false); setEditorOpen(false); }}>{focused ? <Minimize2 size={18} /> : <Maximize2 size={18} />}<span className="xr-action-label">{focused ? 'Restore' : 'Expand'}</span></button>}
     </div></header>
-    <MixerSceneControls connected={enabled && !state.syncing} onDeskStreamControl={setDeskStream} deskStreamRevision={deskStreamRevision} />
+    <MixerSceneControls connected={enabled && !state.syncing} onDeskStreamControl={setDeskStream} deskStreamRevision={deskStreamRevision} onActiveChannels={setActiveChannels} />
+    <MixerListeningControls />
     {!focused && renderMenus()}
     <div className="xr-connect-bar" id="xr-connection-settings" hidden={!showSetup}><label>Mixer IP<input aria-label="Mixer IP address" value={host} onChange={e => setHost(e.target.value)} placeholder="192.168.2.141" /></label><button type="button" disabled={busy || !host} onClick={() => void run(async () => {
         const s = await mixerRequest<MixerState>('/connection', 'PUT', {
@@ -467,7 +504,7 @@ export function Xr18MixerPanel({ embeddedExpanded = false, headerControls }: { e
     {(error || state.error) && <div className="xr-error" role="alert">{error || state.error}<button type="button" onClick={() => setError('')} aria-label="Dismiss error">×</button></div>}
     {state.startup_muting && <p className="xr-notice" role="status">Startup: muting all inputs and returns. Waiting for mixer confirmation before enabling controls. Apply a configured scene or unmute channels when ready.</p>}
     {state.startup_scene_hold && !state.startup_muting && <p className="xr-notice" role="status">Startup muted. Apply a configured audio scene or unmute channels to start audio.</p>}
-    {Object.keys(state.failed).length > 0 && <p className="xr-error" role="alert">{Object.keys(state.failed).length === 1 ? '1 change has' : `${Object.keys(state.failed).length} changes have`} no matching mixer readback: {Object.keys(state.failed).map(path => path.startsWith('/headamp/') ? `Input ${Number(path.split('/')[2])} ${catalog.parameters[path]?.label ?? path}` : `${path} (${catalog.parameters[path]?.label ?? 'control'})`).join(', ')}. Sync to verify the desk.</p>}
+    {Object.keys(state.failed).length > 0 && <details className="xr-readback-warning"><summary role="status">{Object.keys(state.failed).length} unconfirmed changes · sync details</summary><p className="xr-error">{Object.keys(state.failed).length === 1 ? '1 change has' : `${Object.keys(state.failed).length} changes have`} no matching mixer readback: {Object.keys(state.failed).map(path => path.startsWith('/headamp/') ? `Input ${Number(path.split('/')[2])} ${catalog.parameters[path]?.label ?? path}` : `${path} (${catalog.parameters[path]?.label ?? 'control'})`).join(', ')}. Sync to verify the desk.</p></details>}
     {state.connected && !streamOnline && <p className="xr-notice" role="status">Live updates interrupted. Reconnecting; controls are disabled until updates resume.</p>}
     {!state.connected && <p className="xr-notice">{state.host ? `Waiting for ${state.host}:10024. Check power, Ethernet mode and LAN routing.` : 'Connect your XR18 to read the desk. Controls become available as the mixer replies.'} {Object.keys(state.values).length > 0 ? 'Displayed values are cached; controls are disabled.' : ''}</p>}
     {page === 'desk' ? <>{sendBus && <p className="xr-notice">Faders adjust {Number(sendBus) <= 6 ? `Bus ${Number(sendBus)}` : `FX ${Number(sendBus) - 6}`} sends. Mute still mutes the whole channel.</p>}

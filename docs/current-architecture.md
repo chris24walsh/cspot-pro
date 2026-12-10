@@ -1945,3 +1945,22 @@ Chord edit supports an optional With voices alternative at each chord position. 
 In Worship Live, the saved song key is shown as the guitar key alongside the
 saved capo; for example, D with capo 2 is labelled D2 (sounding E). The saved
 chord symbols remain unchanged in the original setup.
+
+### Mixer monitoring and scene levels
+
+`MixerListeningPlayer` lives in the authenticated app shell. Its external store
+retains the selected feed across mixer unmounts and workspace changes. Explicit
+priority claims cover service playback and music synthesis; captured media events
+cover other audible HTML media. Priority mutes monitoring without discarding its
+selection. Feed mappings persist in device local storage and use existing audio
+capture/gateway transports. Mixer operators can read configured feed metadata and
+listen to configured sources off air without gaining broadcast editing access.
+Off-air camera playback is still unavailable to mixer-only operators.
+
+Automatic hardware cues preserve room faders and derive linked sends from those
+working levels and the global offset. Independent stream levels and pre-service
+routing remain supported. Explicit applications retain preset recall behavior;
+changing only Auto for the same scene retains the applied scene key. Browser
+faders have soft ceilings at 0 dB for level/USB trim and +30 dB for analog gain,
+with per-popup boost consent. Physical desk and generic processing controls remain
+independent. Full-screen fine control is an opaque portal above app chrome.

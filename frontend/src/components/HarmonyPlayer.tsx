@@ -1,3 +1,4 @@
+import { usePriorityAudio } from "../mixerListening";
 import { rhythmQuarterBpm } from "../musicPractice";
 import type { SongRhythm } from "../songRhythm";
 import { Music2, Play, Square } from "lucide-react";
@@ -43,6 +44,7 @@ export function HarmonyPlayer({ arrangement: sourceArrangement, rhythm, active, 
   useEffect(() => { stop(); setEnd(arrangement.duration); setStart(0); }, [rhythm?.bpm, rhythm?.numerator, rhythm?.denominator]);
   const [loop, setLoop] = useState(false);
   const [playing, setPlaying] = useState(false);
+  usePriorityAudio(playing && volumes.some(volume => volume > 0));
   const [position, setPosition] = useState(0);
   const [error, setError] = useState("");
   const synths = useRef<Tone.PolySynth[]>([]);

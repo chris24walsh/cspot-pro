@@ -150,3 +150,34 @@ it('reflects hardware updates while the expanded fader is idle', () => {
   expect(document.querySelector('.xr-touch-track')?.getAttribute('aria-valuetext')).toBe('−2 dB');
   expect(change).not.toHaveBeenCalled();
 });
+
+it('replaces reset with mute and switches level/gain without closing or writing a level', () => {
+  const gain = vi.fn(), mute = vi.fn();
+  act(() => root.render(<MixerFader label="Vocal fader" value={.4} valueText="−18 dB" disabled={false} onChange={change}
+    touchExpand onMute={mute} muted={false} softMax={.75}
+    alternate={{label:'Vocal gain',value:.2,valueText:'2 dB',disabled:false,onChange:gain,softMax:.6}} />));
+  pointer(fader(),'pointerdown',100);
+  expect(document.querySelector('.xr-touch-reset')).toBeNull();
+  act(() => document.querySelector<HTMLButtonElement>('.xr-touch-mute')!.click());
+  expect(mute).toHaveBeenCalledOnce();
+  const toggle = Array.from(document.querySelectorAll<HTMLButtonElement>('.xr-touch-actions button')).find(button => button.textContent === 'Gain')!;
+  act(() => toggle.click());
+  expect(document.querySelector('.xr-touch-overlay')).not.toBeNull();
+  expect(change).not.toHaveBeenCalled();
+  expect(gain).not.toHaveBeenCalled();
+  const slider = expandedFader();
+  pointer(slider,'pointerdown',400); pointer(slider,'pointermove',340); pointer(slider,'pointerup',340);
+  expect(gain).toHaveBeenLastCalledWith(.3);
+  expect(change).not.toHaveBeenCalled();
+});
+
+it('stops at the soft ceiling until boost is explicitly enabled', () => {
+  act(() => root.render(<MixerFader label="Vocal fader" value={.4} valueText="−18 dB" disabled={false} onChange={change} touchExpand softMax={.75}/>));
+  pointer(fader(),'pointerdown',100);
+  const slider = expandedFader();
+  pointer(slider,'pointerdown',500); pointer(slider,'pointermove',0); pointer(slider,'pointerup',0);
+  expect(change).toHaveBeenLastCalledWith(.75);
+  act(() => Array.from(document.querySelectorAll<HTMLButtonElement>('.xr-touch-actions button')).find(button => button.textContent === 'Allow boost')!.click());
+  pointer(slider,'pointerdown',500); pointer(slider,'pointermove',0); pointer(slider,'pointerup',0);
+  expect(change).toHaveBeenLastCalledWith(1);
+});

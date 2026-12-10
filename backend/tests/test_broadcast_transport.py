@@ -448,3 +448,28 @@ def test_playback_authorization_allows_hls_session_for_visible_stream(
     )
 
     assert response.status_code == status.HTTP_204_NO_CONTENT
+
+
+def test_mixer_operator_can_monitor_audio_without_opening_off_air_cameras(monkeypatch):
+    viewer = BroadcastViewerSettings(
+        audio_sources_json=json.dumps([audio_source().model_dump()]),
+        manual_live_audience="off",
+        camera_sources_json=json.dumps([{"id": "lectern", "label": "Lectern", "url": "/camera/api/stream.m3u8?src=lectern"}]),
+    )
+    monkeypatch.setattr("app.modules.broadcast.routes.viewer_settings", lambda _: viewer)
+    monkeypatch.setattr("app.modules.broadcast.routes.list_permissions", lambda *_: ["mixer:use"])
+    monkeypatch.setattr("app.modules.broadcast.routes.live_output_exists", lambda _: False)
+    assert playback_authorized(SimpleNamespace(id="operator"), object(), audio_stream_name(audio_source())).status_code == 204
+    with pytest.raises(HTTPException) as error:
+        playback_authorized(SimpleNamespace(id="operator"), object(), "lectern")
+    assert error.value.status_code == 403
+
+
+@pytest.mark.parametrize("permissions, expected", [(["mixer:use"], 404), (["broadcast:use"], 404), ([], 403)])
+def test_source_monitor_relay_requires_operator_permission(monkeypatch, permissions, expected):
+    from app.modules.broadcast.routes import test_audio_source as monitor_source
+    monkeypatch.setattr("app.modules.broadcast.routes.list_permissions", lambda *_: permissions)
+    monkeypatch.setattr("app.modules.broadcast.routes.viewer_settings", lambda _: BroadcastViewerSettings(audio_sources_json="[]"))
+    with pytest.raises(HTTPException) as error:
+        monitor_source("missing", SimpleNamespace(id="operator"), object())
+    assert error.value.status_code == expected

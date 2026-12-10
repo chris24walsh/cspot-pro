@@ -48,3 +48,12 @@ it('prevents scene application while disconnected', async () => {
   await act(async () => root.render(<MixerSceneControls connected={false} />));
   expect(container.querySelector('select')!.disabled).toBe(true);
 });
+it('reports enabled scene channels for automatic desk scrolling', async () => {
+  const active = vi.fn();
+  vi.mocked(mixerRequest).mockResolvedValue({configuration:{...cfg,scenes:[{id:'pastor',label:'Pastor',channels:{
+    '/ch/09':{room:{enabled:true,level_db:-12}}, '/ch/01':{room:{enabled:false,level_db:0}},
+  }}]},status:{scene_id:'pastor',detail:'Applied'}});
+  act(() => root.render(null));
+  await act(async () => root.render(<MixerSceneControls connected onActiveChannels={active}/>));
+  expect(active).toHaveBeenLastCalledWith(['/ch/09']);
+});

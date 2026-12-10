@@ -1126,3 +1126,13 @@ Chord edit supports an optional With voices alternative at each chord position. 
 In Worship Live, the saved song key is shown as the guitar key alongside the
 saved capo; for example, D with capo 2 is labelled D2 (sounding E). The saved
 chord symbols remain unchanged in the original setup.
+
+### Mixer controls and headphone listening
+
+Mixer fine control includes mute, a side Level/Gain switch, and soft ceilings
+with an explicit **Allow boost** override. Landscape mode shows faders only;
+the sliders button restores menus. Scene cues preserve working room levels and
+scroll to enabled channels. Toggling Auto for the same scene retains adjustments.
+Headphone monitoring persists across Mixer, Worship Live, and Service view,
+yielding to audible local playback. Main-mix listening requires a captured Main LR
+feed, selected under **Listen → Feeds**. See [Mixer operation](docs/xr18-mixer.md).

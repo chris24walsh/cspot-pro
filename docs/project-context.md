@@ -1103,3 +1103,18 @@ Chord edit supports an optional With voices alternative at each chord position. 
 In Worship Live, the saved song key is shown as the guitar key alongside the
 saved capo; for example, D with capo 2 is labelled D2 (sounding E). The saved
 chord symbols remain unchanged in the original setup.
+
+### Mixer operation
+
+Automatic service cues select microphones and routing while preserving working
+room faders; explicit scene selection still recalls presets. Auto toggles for an
+unchanged scene retain live adjustments. Fine control offers mute and Level/Gain
+switching, with soft ceilings (0 dB level/USB trim, +30 dB analog gain) and an
+explicit per-popup boost override. These safeguards cannot guarantee acoustic
+feedback prevention. Landscape desks hide chrome with a sliders button to restore
+menus; scene changes scroll to enabled channels and sync details stay collapsed.
+
+Headphone monitoring continues across app workspaces and yields to audible
+service media and local music playback. Silent lyric timing does not interrupt it.
+Each device can select configured Livestream/Main mix capture feeds. Main LR
+requires a real audio capture; OSC carries no audio.

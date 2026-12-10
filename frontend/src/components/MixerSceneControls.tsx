@@ -9,8 +9,9 @@ type SceneState = {
   status: { scene_id: string | null; detail: string };
 };
 
-export function MixerSceneControls({ connected, onDeskStreamControl, deskStreamRevision = 0 }: {
+export function MixerSceneControls({ connected, onDeskStreamControl, deskStreamRevision = 0, onActiveChannels }: {
   connected: boolean;
+  onActiveChannels?: (channels: string[]) => void;
   deskStreamRevision?: number;
   onDeskStreamControl?: (control: DeskStreamControl | null) => void;
 }) {
@@ -58,6 +59,10 @@ export function MixerSceneControls({ connected, onDeskStreamControl, deskStreamR
       if (alive.current) setBusy(false);
     }
   }
+  const activeScene = state?.configuration.scenes?.find(scene => scene.id === state.status.scene_id);
+  const activeKey = Object.entries(activeScene?.channels ?? {})
+    .filter(([, channel]) => channel.room?.enabled || channel.livestream?.enabled).map(([id]) => id).join(',');
+  useEffect(() => { onActiveChannels?.(activeKey ? activeKey.split(',') : []); }, [activeKey, onActiveChannels]);
   const cfg = state?.configuration;
   const selected = cfg?.manual_scene_id ?? state?.status?.scene_id ?? '';
   return <div className="xr-scene-controls" aria-label="Mixer scene controls">

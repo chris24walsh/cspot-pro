@@ -441,7 +441,7 @@ it('blocks controls until startup mute confirmation arrives', () => {
 
 it('identifies the physical preamp in a single unconfirmed-change warning', () => {
   emit({ ...emptyMixer, failed: { '/headamp/07/gain': 'No matching readback from mixer' }, reset: true });
-  expect(container.querySelector('[role="alert"]')?.textContent).toContain('1 change has no matching mixer readback: Input 7 Preamp gain');
+  expect(container.querySelector('.xr-readback-warning')?.textContent).toContain('1 change has no matching mixer readback: Input 7 Preamp gain');
 });
 it('keeps the embedded desk expanded inside its pane without locking the page', () => {
   act(() => root.render(<Xr18MixerPanel embeddedExpanded headerControls={<button>Workspace</button>} />));
@@ -550,4 +550,14 @@ it('shows intended stream faders while desk-to-stream mute holds hardware sends 
   act(()=>container.querySelector<HTMLButtonElement>('[aria-label="Livestream output"]')!.click());
   expect(container.querySelector('[aria-label="Ch 1 fader"]')?.getAttribute('aria-valuenow')).toBe('65');
   expect(vi.mocked(mixerRequest).mock.calls.some(([,method])=>method==='POST'||method==='PATCH')).toBe(false);
+});
+
+it('provides a faders-only surface and restores menus and scrolling on Escape', () => {
+  act(() => container.querySelector<HTMLButtonElement>('[aria-label="Show faders only"]')!.click());
+  expect(container.querySelector('.xr-dashboard')?.classList.contains('is-faders-only')).toBe(true);
+  expect(document.body.style.overflow).toBe('hidden');
+  expect(container.querySelector('[aria-label="Show mixer menus"]')).not.toBeNull();
+  act(() => window.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape'})));
+  expect(container.querySelector('.xr-dashboard')?.classList.contains('is-faders-only')).toBe(false);
+  expect(document.body.style.overflow).toBe('');
 });

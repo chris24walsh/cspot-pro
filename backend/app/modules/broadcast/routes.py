@@ -1252,11 +1252,13 @@ def playback_authorized(
     permissions = set(list_permissions(session, current_user.id))
     settings = viewer_settings(session)
     can_manage = bool(permissions.intersection({"broadcast:use", "users:manage"}))
+    can_monitor = "mixer:use" in permissions
     manual_audience = settings.manual_live_audience or "off"
     manually_visible = manual_audience == "public" or (
         manual_audience == "admins" and "users:manage" in permissions
     )
-    if not can_manage and not manually_visible and not live_output_exists(session):
+    viewer_available = can_manage or manually_visible or live_output_exists(session)
+    if not viewer_available and not can_monitor:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Livestream playback is not currently available",
@@ -1275,10 +1277,10 @@ def playback_authorized(
         allowed_sources = {
             name
             for source in camera_sources(settings)
-            if (name := camera_stream_name(source)) is not None
+            if viewer_available and (name := camera_stream_name(source)) is not None
         }
         independent_sources = audio_sources(settings)
-        if can_manage:
+        if can_manage or can_monitor:
             allowed_sources.update(
                 name
                 for source in independent_sources
@@ -1302,7 +1304,7 @@ def playback_authorized(
             )
         from app.modules.broadcast.contribution_state import active_contribution, stream_name
         remote_guest = active_contribution(settings)
-        if remote_guest:
+        if remote_guest and viewer_available:
             allowed_sources.add(stream_name(remote_guest))
         if requested_source not in allowed_sources:
             raise HTTPException(
@@ -1496,9 +1498,11 @@ def live_audio_fmp4(
 @router.get("/audio-sources/{source_id}/test")
 def test_audio_source(
     source_id: str,
-    _current_user: User = Depends(require_permission("broadcast:use")),
+    current_user: CurrentUser,
     session: Session = Depends(get_session),
 ) -> StreamingResponse:
+    if not set(list_permissions(session, current_user.id)).intersection({"broadcast:use", "mixer:use", "users:manage"}):
+        raise HTTPException(403, "Mixer or broadcast permission required")
     source = next(
         (
             candidate

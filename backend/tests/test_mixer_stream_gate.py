@@ -136,7 +136,7 @@ def test_scene_changes_respect_gate_and_restore_latest_scene_sends(setup):
     assert desk.values["/ch/01/mix/05/level"] == 0
     assert desk.values["/rtn/aux/mix/05/level"] == .75
     toggle(session, False)
-    assert desk.values["/ch/01/mix/05/level"] == fader_wire(-18)
+    assert desk.values["/ch/01/mix/05/level"] == .3
     assert desk.values["/ch/01/mix/on"] == 0
 
 

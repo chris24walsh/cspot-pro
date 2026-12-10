@@ -136,17 +136,17 @@ def test_each_scene_applies_once_and_manual_adjustments_are_preserved():
         controller = SceneAutomation(desk)
         cfg = config()
         await controller.tick(cue(cfg))
-        assert len(desk.writes) == 3
+        assert len(desk.writes) == 2
         await controller.tick(cue(cfg))
         assert controller.status["state"] == "applied"
         desk.values["/ch/01/mix/fader"] = 0.3
         await controller.tick(cue(cfg))
-        assert len(desk.writes) == 3
+        assert len(desk.writes) == 2
         assert controller.status["state"] == "adjusted"
         await controller.tick(cue(cfg, "worship"))
         assert desk.values["/ch/01/mix/lr"] == 1
-        assert desk.values["/ch/01/mix/05/level"] == 0.75
-        assert desk.values["/ch/01/mix/fader"] == 0.75
+        assert desk.values["/ch/01/mix/05/level"] == 0.3
+        assert desk.values["/ch/01/mix/fader"] == 0.3
 
     asyncio.run(scenario())
 
@@ -186,6 +186,7 @@ def test_unrelated_configuration_and_preview_handoff_do_not_recall_scene():
         await controller.tick(cue(cfg, service="service-1"))
         assert len(desk.writes) == count
         cfg.manual_revision += 1
+        cfg.manual_scene_id = "pastor"
         await controller.tick(cue(cfg))
         assert desk.values["/ch/01/mix/fader"] == 0.6
         assert len(desk.writes) > count
@@ -206,9 +207,8 @@ def test_offline_recovery_applies_only_the_latest_section():
         await controller.tick(cue(cfg, "worship"))
         assert set(desk.writes) == {
             ("/ch/01/mix/on", 0),
-            ("/ch/01/mix/fader", 0.75),
-            ("/ch/01/mix/05/level", 0.75),
-            ("/ch/01/mix/06/level", 0.75),
+            ("/ch/01/mix/05/level", 0.5),
+            ("/ch/01/mix/06/level", 0.5),
         }
 
     asyncio.run(scenario())
@@ -422,7 +422,7 @@ def test_old_presets_link_without_changing_saved_json_and_stream_only_presets_wo
     assert scene.channels["/ch/07"].room == SceneLevel(enabled=True, level_db=-12)
 
 
-def test_pastor_can_be_unmuted_in_congregation_then_sermon_uses_its_saved_level():
+def test_pastor_can_be_unmuted_in_congregation_then_sermon_preserves_live_level():
     async def scenario():
         desk = Desk()
         scenes = [MixerScene(id=key, label=key, channels={
@@ -439,11 +439,11 @@ def test_pastor_can_be_unmuted_in_congregation_then_sermon_uses_its_saved_level(
         assert len(desk.writes) == count
         assert worker.status["state"] == "adjusted"
         assert desk.values["/ch/01/mix/lr"] == 1
-        assert desk.values["/ch/01/mix/fader"] == fader_wire(-9)
-        assert desk.values["/ch/01/mix/05/level"] == fader_wire(-9)
+        assert desk.values["/ch/01/mix/fader"] == 0.5
+        assert desk.values["/ch/01/mix/05/level"] == 0.5
         await worker.tick(cue(cfg, "pastor"))
         assert desk.values["/ch/01/mix/on"] == 1
-        assert desk.values["/ch/01/mix/fader"] == fader_wire(-9)
+        assert desk.values["/ch/01/mix/fader"] == 0.5
     asyncio.run(scenario())
 
 
@@ -465,4 +465,25 @@ def test_preservice_to_service_restores_room_only_band_stream_routes():
         assert len(desk.writes) == count
         await worker.tick(cue(cfg, "pre_service"))
         assert desk.values["/ch/01/mix/05/level"] == 0
+    asyncio.run(scenario())
+
+
+def test_turning_auto_off_and_on_does_not_recall_the_current_preset():
+    async def scenario():
+        desk = Desk()
+        worker = SceneAutomation(desk)
+        cfg = config()
+        await worker.tick(cue(cfg))
+        desk.values["/ch/01/mix/fader"] = 0.25
+        desk.values["/ch/01/mix/05/level"] = 0.35
+        count = len(desk.writes)
+        cfg.follow_service = False
+        cfg.manual_scene_id = "pastor"
+        await worker.tick(cue(cfg))
+        assert len(desk.writes) == count
+        cfg.follow_service = True
+        cfg.manual_scene_id = None
+        await worker.tick(cue(cfg))
+        assert len(desk.writes) == count
+        assert desk.values["/ch/01/mix/fader"] == 0.25
     asyncio.run(scenario())

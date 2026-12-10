@@ -1,3 +1,4 @@
+import { usePriorityAudio } from "../mixerListening";
 import { useServiceCameraAlerts } from "./useServiceCameraAlerts";
 import { BroadcastAccordionSummary, contractOtherBroadcastControls } from "./BroadcastAccordion";
 import { withRemoteContribution } from "../remoteContribution";
@@ -138,6 +139,7 @@ export function ServiceBroadcastView({ canControl = false, onOpenSettings }: { c
   const [cameraClock, setCameraClock] = useState(() => Date.now());
   const [controlBusy, setControlBusy] = useState(false);
   const [viewerSoundEnabled, setViewerSoundEnabled] = useState(false);
+  usePriorityAudio(viewerSoundEnabled);
   const lastCameraCycleSecondsRef = useRef(30);
   const viewerSessionIdRef = useRef<string | null>(null);
 

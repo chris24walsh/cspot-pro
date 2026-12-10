@@ -411,7 +411,7 @@ class SceneAutomation:
                 "stream_offset_db": 0, "independent_stream_levels": {}
             }), scene).items())),
             cfg.manual_revision,
-            service_id if cfg.follow_service else None,
+            service_id if cfg.follow_service else (self.applied_key[-1] if self.applied_key else None),
         )
         if self.applied_key == key:
             if any(origin == "automation" for origin in self.mixer.pending_origins.values()):
@@ -448,8 +448,25 @@ class SceneAutomation:
         except ValueError as error:
             self.status.update(state="waiting", detail=str(error))
             return
+        if cfg.follow_service and not cfg.manual_scene_id:
+            # Automatic cues change routing and mutes, preserving working room
+            # levels. Explicit scene applications still recall saved presets.
+            from app.modules.mixer.level_balance import offset_level
+            for strip_id, channel in scene.channels.items():
+                room_path = strip_id + "/mix/fader"
+                if room_path in commands:
+                    commands[room_path] = self.mixer.values[room_path]
+                if (cfg.room_enabled and cfg.livestream_enabled
+                        and strip_id not in cfg.independent_stream_levels
+                        and channel.livestream is not None
+                        and (channel.livestream.enabled or scene.id != "pre_service")
+                        and room_path in self.mixer.values):
+                    for bus in (cfg.livestream_bus, cfg.livestream_bus + 1):
+                        commands[f"{strip_id}/mix/{bus:02}/level"] = offset_level(
+                            self.mixer.values[room_path], cfg.stream_offset_db
+                        )
         self.expected = commands
-        self.status.update(state="applying", detail="Applying room and livestream scene levels")
+        self.status.update(state="applying", detail="Applying room and livestream scene routing")
         logger.info(
             "Applying hardware scene scene=%s service=%s manual_revision=%s commands=%s",
             scene_id, state.service_id, cfg.manual_revision, len(commands),

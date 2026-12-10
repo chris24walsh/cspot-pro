@@ -1,3 +1,4 @@
+import { usePriorityAudio } from "../mixerListening";
 import { Footprints, Guitar, Music2, Play, Square, Timer, Volume2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { playbackChordAnnotations, transposeChordSymbol, type ChordAnnotation } from '../chordSheet';
@@ -108,6 +109,7 @@ export function LyricMusicControls({ rhythm, lyrics, sequence, annotations, bars
   const [playing, setPlaying] = useState(false), [error, setError] = useState<string | null>(null);
   const activeBars = useRef<{ bars: PracticeBar[]; position: number; transpose: number }>({ bars: [], position: -1, transpose: 0 });
   const modeRef = useRef<PlayMode | null>(null);
+  usePriorityAudio(playing && !!modeRef.current && !silentMode(modeRef.current));
   const vocalRef = useRef(vocal); vocalRef.current = vocal;
   const vocalArrangement = useRef<HarmonyArrangement | null>(null);
   const listenGeneration = useRef(0);
