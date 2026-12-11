@@ -1558,6 +1558,8 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
         </CompactControlMenu>
         {canUseMusic || canControlAudio ? <LyricMusicControls
           active={keyboardActive}
+          playbackKey={liveItem?.id}
+          onPedalNextSong={() => moveSong(1)}
           onVoicesChange={setVoicesEnabled}
           vocal={liveSong?.harmony ? { songId: liveSong.id, revision: liveSong.harmony.revision, load: harmony.load, settings: harmony.settings, songKey: harmonySongKey(chordChart) ?? currentAbsoluteKey, transpose: liveTranspose, request: vocalRequest, onOpen: () => setHarmonyOpen(true) } : undefined}
           rootChord={baseAbsoluteKey}

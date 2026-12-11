@@ -1507,7 +1507,11 @@ interpolation keeps animation independent of network polling.
 Worship Live playback offers **Lyrics only**, **Click only**, **Guitar + click**,
 and **Guitar only**, plus **Backing track** where available. Pedal mode is opt-in
 and off on entry. Select a mode to arm it; the right pedal starts on keydown,
-and releasing that starting press does not issue another command. The Play
+and releasing that starting press does not issue another command. Pedal mode and
+the armed playback mix persist between songs in the set. Songs without bar
+boundaries use normal pedal slide navigation. After playback finishes, the next
+right-pedal press opens the next song without starting it; another press starts
+its armed playback. The Play
 menu retains the inline Pedal toggle and per-song **Intro** dropdown (0–16 bars,
 default 2, saved in `rhythm.intro_bars` with song editing permission).
 

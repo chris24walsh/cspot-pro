@@ -517,3 +517,42 @@ it.each(['Guitar + voices', 'All sources'])('combines sources on one bar clock (
     expect(music.notes.some(note => note.channel === 9 && note.tick >= music.countInTicks)).toBe(source === 'All sources');
   } finally { act(() => root.unmount()); vi.clearAllMocks(); }
 });
+
+it('keeps pedal playback armed across songs, navigates untimed slides, and opens the next song after completion', async () => {
+  const lyrics = '[V1]\nSing now';
+  const rhythm: SongRhythm = { numerator: 4, denominator: 4, patterns: [], notes: '', intro_bars: 0, markers: [{ id: 'one', section: 'V1', lineIndex: 0, anchorIndex: 0 }] };
+  const navigate = vi.fn(), nextSong = vi.fn();
+  const container = document.createElement('div'), root = createRoot(container);
+  const render = (song: string, timed = true) => root.render(<LyricMusicControls playbackKey={song} rhythm={timed ? rhythm : null} lyrics={lyrics} sequence="V1" annotations={[]} bars={timed ? lyricBarLayout(lyrics, rhythm, []) : []} onCursor={() => {}} onPedalNavigate={navigate} onPedalNextSong={nextSong} />);
+  const press = async (key = 'ArrowRight') => {
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key, code: key }));
+      window.dispatchEvent(new KeyboardEvent('keyup', { key, code: key }));
+    });
+  };
+  try {
+    await act(async () => render('first'));
+    act(() => container.querySelector<HTMLButtonElement>('[aria-label="Play"]')!.click());
+    act(() => document.querySelector<HTMLButtonElement>('[role="menuitemcheckbox"]')!.click());
+    await selectPlayback('Lyrics only');
+    await press();
+    expect(silent.play).toHaveBeenCalledOnce();
+    await act(async () => (silent.play.mock.calls[0][3] as () => void)());
+    await press();
+    expect(nextSong).toHaveBeenCalledOnce();
+    expect(silent.play).toHaveBeenCalledOnce();
+    await act(async () => render('untimed', false));
+    expect(container.querySelector('[data-pedal-enabled="true"]')).not.toBeNull();
+    await press();
+    expect(navigate).toHaveBeenLastCalledWith(1);
+    await press('ArrowLeft');
+    expect(navigate).toHaveBeenLastCalledWith(-1);
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+    expect(silent.play).toHaveBeenCalledOnce();
+    await act(async () => render('next'));
+    expect(silent.play).toHaveBeenCalledOnce(); // Opening a song waits for another press.
+    await press();
+    expect(silent.play).toHaveBeenCalledTimes(2);
+    expect(audio.play).not.toHaveBeenCalled(); // The selected lyrics-only mode survives too.
+  } finally { act(() => root.unmount()); vi.clearAllMocks(); }
+});
