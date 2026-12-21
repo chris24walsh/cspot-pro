@@ -1148,3 +1148,6 @@ interleave readings and carols. Open an item's settings and **Images and
 backgrounds** to upload its background. Songs and passage text remain visible
 above the image. A section's first image supplies the background for its songs
 and readings unless an individual item has its own image.
+Worship Live also follows readings and images inside the worship section. Slide
+arrows and the pedal visit them in order; the separate song arrows skip directly
+to the previous or next song.

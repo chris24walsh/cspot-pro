@@ -1129,3 +1129,7 @@ requires a real audio capture; OSC carries no audio.
   worship set.
 - Songs and Scripture passages support service-specific background images via
   item settings, inheriting a section image unless overridden on the item.
+
+Worship Live includes Scripture readings and images inside worship sections in
+its slide/pedal navigation and service sync. Non-song items show their actual
+content in either reading mode, and local music playback stops on entry.

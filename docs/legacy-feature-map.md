@@ -78,3 +78,5 @@ Songs and Scripture readings can be interspersed in a service section or placed
 as separate running-order entries around a sermon. Attached item images now act
 as text backgrounds for songs and passages; a section image is inherited unless
 overridden per item. Imported sermon/deck slides retain their original rendering.
+Worship Live navigation now retains readings and images within worship sections,
+including after the final song, rather than filtering the service to songs only.

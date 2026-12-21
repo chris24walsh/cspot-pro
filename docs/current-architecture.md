@@ -1979,3 +1979,9 @@ Explicit rail song insertion uses the existing `service_placement` option.
 Search insertion resolves the display-only worship section to a saved service
 item before adding Scripture, images, videos or imported decks. The temporary
 section ID is never sent as a child item's database parent.
+
+Worship Live derives its navigation from the service's worship sections, keeping
+readings and image items between shared-set songs. Both page and scroll modes
+render these items directly and service sync recognises them as worship content.
+After song playback, the next pedal action enters the next item rather than
+skipping to the next song; the explicit song-step controls remain song-only.

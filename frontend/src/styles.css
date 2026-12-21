@@ -14630,3 +14630,13 @@ button.musician-page {
   color: #fffdf5;
   text-shadow: 0 2px 5px #000;
 }
+
+.musician-service-item {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  width: 100%;
+}
+.musician-service-item h3 { margin: 0; padding: 8px 36px; }
+.musician-service-item-slide { flex: 1; min-height: 0; position: relative; width: 100%; }

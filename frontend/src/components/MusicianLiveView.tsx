@@ -1,3 +1,6 @@
+import { worshipLiveItems, nextWorshipItemIndex, adjacentWorshipSongIndex } from "../worshipLiveContent";
+import { AutoFitSlideText } from "./AutoFitSlideText";
+import { ScaledSlideImage } from "./ScaledSlideImage";
 import { playbackChordAnnotations } from "../chordSheet";
 import { useSongHarmony } from "../useSongHarmony";
 import { BookOpen, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Guitar, Link2, LogOut, Music2, Pencil, ListMusic, AudioLines, ScrollText, Unlink2 } from "lucide-react";
@@ -477,15 +480,15 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
         .sort((left, right) => (Number.parseFloat(left.sequence) || 0) - (Number.parseFloat(right.sequence) || 0)),
     [plan?.items],
   );
-  const presentationSlides = useMemo(() => buildPresentationSlides(worshipItems, songs), [songs, worshipItems]);
-  const serviceSlides = useMemo(
-    () => servicePlan
-      ? buildPresentationSlides(presentationItemsForService(servicePlan.items, worshipItems), songs)
-      : presentationSlides,
-    [presentationSlides, servicePlan, songs, worshipItems],
+  const serviceItems = useMemo(
+    () => servicePlan ? presentationItemsForService(servicePlan.items, worshipItems) : plan?.items ?? [],
+    [servicePlan, plan?.items, worshipItems],
   );
+  const navigationItems = useMemo(() => servicePlan ? worshipLiveItems(serviceItems, worshipItems) : serviceItems, [servicePlan, serviceItems, worshipItems]);
+  const presentationSlides = useMemo(() => buildPresentationSlides(navigationItems, songs), [songs, navigationItems]);
+  const serviceSlides = useMemo(() => buildPresentationSlides(serviceItems, songs), [serviceItems, songs]);
   const lastWorshipServiceIndex = serviceSlides.reduce(
-    (lastIndex, slide, index) => worshipItems.some((item) => item.id === slide.planItemId) ? index : lastIndex,
+    (lastIndex, slide, index) => navigationItems.some((item) => item.id === slide.planItemId) ? index : lastIndex,
     -1,
   );
   const nextServiceSlide = lastWorshipServiceIndex >= 0 ? serviceSlides[lastWorshipServiceIndex + 1] ?? null : null;
@@ -541,14 +544,14 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
   const [dotDisplay, setDotDisplay] = useState(() => readMusicianDisplayMode("worship-dot-display", "worship-timing-dot"));
   const [followSharedTiming, setFollowSharedTiming] = useState(() => { try { return localStorage.getItem('worship-follow-timing') === 'on'; } catch { return false; } });
   const remoteWorshipIndex = useMemo(() => {
-    if (!liveState?.planItemId || !worshipItems.some((item) => item.id === liveState.planItemId)) {
+    if (!liveState?.planItemId || !navigationItems.some((item) => item.id === liveState.planItemId)) {
       return -1;
     }
     const remoteSlide = presentationSlides[resolveLiveIndex(presentationSlides, liveState)];
     if (!remoteSlide) return -1;
     const exactIndex = slides.findIndex((slide) => slide.id === remoteSlide.id);
     return exactIndex >= 0 ? exactIndex : slides.findIndex((slide) => slide.planItemId === remoteSlide.planItemId);
-  }, [liveState, presentationSlides, slides, worshipItems]);
+  }, [liveState, presentationSlides, slides, navigationItems]);
   const worshipCoupled = Boolean(liveState?.worshipCoupled);
   const [bandSyncEnabled, setBandSyncEnabled] = useState(() => { try { return localStorage.getItem("worship-band-sync") !== "off"; } catch { return true; } });
   const bandSync = useBandSync(plan?.id ?? null, bandSyncEnabled && !worshipCoupled);
@@ -564,6 +567,7 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
     if (!localPlaybackActive || !worshipCoupled || old === remoteWorshipIndex || remoteWorshipIndex < 0) return;
     const slide = slides[remoteWorshipIndex];
     if (!slide) return;
+    if (slide.itemType !== "song") { setOwnerReseatSelection(null); setJumpPending(false); return; }
     if (slide.id === automaticSlideRef.current) { automaticSlideRef.current = null; return; }
     automaticSlideRef.current = null;
     if (jumpPending && slide.id === playFrom?.slideId) return;
@@ -587,7 +591,7 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
   });
   useEffect(() => {
     const event = sharedTiming.ownerReseat;
-    if (!event || ownerReseatSelection?.commandId === event.commandId) return;
+    if (!event || slides[syncedIndex]?.itemType !== "song" || ownerReseatSelection?.commandId === event.commandId) return;
     const song = songs.find(candidate => candidate.id === event.timing.song_id);
     if (!song?.rhythm) return;
     const itemSlides = slides.filter(slide => slide.planItemId === event.timing.plan_item_id && slide.slideKind === "content");
@@ -606,10 +610,10 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
     setOwnerReseatSelection({ commandId: event.commandId, slideId, index, event });
     setLocalIndex(index);
     setPlayFrom({ revision: ++playFromCounter.current, slideId });
-  }, [sharedTiming.ownerReseat, ownerReseatSelection?.commandId, songs, slides]);
+  }, [sharedTiming.ownerReseat, ownerReseatSelection?.commandId, songs, slides, syncedIndex]);
   const sharedSlideIndex = useMemo(() => {
     const remote = !localPlaybackActive && followSharedTiming ? sharedTiming.remote : null;
-    if (!remote) return -1;
+    if (!remote || slides[syncedIndex]?.itemType !== "song") return -1;
     const song = songs.find(candidate => candidate.id === remote.timing.song_id);
     const first = slides.findIndex(slide => slide.planItemId === remote.timing.plan_item_id && slide.slideKind === 'content');
     if (!song?.rhythm || first < 0) return -1;
@@ -621,8 +625,14 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
     if (!block) return first;
     const part = block.parts.findIndex((text, index) => cursor.lineIndex >= block.partLineOffsets[index] && cursor.lineIndex < block.partLineOffsets[index] + lyricLines(text).length);
     return first + block.slideIndex + Math.max(0, part);
-  }, [localPlaybackActive, followSharedTiming, sharedTiming.remote, songs, slides]);
-  const liveIndex = ownerReseatSelection?.index ?? (sharedSlideIndex >= 0 ? sharedSlideIndex : syncedIndex);
+  }, [localPlaybackActive, followSharedTiming, sharedTiming.remote, songs, slides, syncedIndex]);
+  const liveIndex = slides[syncedIndex]?.itemType !== "song" ? syncedIndex : ownerReseatSelection?.index ?? (sharedSlideIndex >= 0 ? sharedSlideIndex : syncedIndex);
+  useEffect(() => {
+    if (slides[syncedIndex]?.itemType !== "song") {
+      setOwnerReseatSelection(null);
+      setJumpPending(false);
+    }
+  }, [syncedIndex, slides]);
   const liveSlide = slides[liveIndex] ?? null;
 
   useEffect(() => {
@@ -644,7 +654,7 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
   useEffect(() => {
     previousPageLeadIndexRef.current = pageLeadIndex;
   }, [pageLeadIndex]);
-  const liveItem = worshipItems.find((item) => item.id === liveSlide?.planItemId) ?? null;
+  const liveItem = navigationItems.find((item) => item.id === liveSlide?.planItemId) ?? null;
   const backingAudioAvailable = Boolean(liveSlide?.youtubeAudioUrl);
   const backingAudioPlaying = Boolean(backingAudioAvailable && liveState?.planItemId === liveItem?.id && liveState?.videoAction === "play");
   const [harmonyOpen, setHarmonyOpen] = useState(false);
@@ -902,8 +912,7 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
   }
 
   function moveSong(delta: -1 | 1) {
-    const nextItem = worshipItems[currentSongIndex + delta];
-    const nextIndex = slides.findIndex((slide) => slide.planItemId === nextItem?.id);
+    const nextIndex = adjacentWorshipSongIndex(slides, liveIndex, delta);
     if (nextIndex >= 0) {
       navigationGenerationRef.current += 1;
       setLocalIndex(nextIndex);
@@ -1169,7 +1178,7 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
       return;
     }
     const selectedWorshipSlide = slides[boundedIndex(localIndex, slides.length)];
-    const targetSlide = selectedWorshipSlide?.itemType === "song"
+    const targetSlide = selectedWorshipSlide && selectedWorshipSlide.itemType !== "worship_end"
       ? serviceSlides.find((slide) => slide.id === selectedWorshipSlide.id)
       : serviceSlides.find((slide) => worshipItems.some((item) => item.id === slide.planItemId));
     if (targetSlide) await publishServiceSlide(targetSlide, true);
@@ -1489,7 +1498,7 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
   const toolbar = (
     <div className="musician-live-toolbar">
       <div className="musician-live-title">
-        <strong>{isWorshipEndSlide ? "Worship finished" : liveSong?.title ?? liveSlide?.sectionTitle ?? "Waiting for a song"}</strong>
+        <strong>{isWorshipEndSlide ? "Worship finished" : liveSong?.title ?? liveItem?.title ?? liveSlide?.sectionTitle ?? "Waiting for a song"}</strong>
         <div className="musician-key-picker">
           <select
             aria-label="Choose guitar key and capo"
@@ -1557,9 +1566,16 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
           </>}
         </CompactControlMenu>
         {canUseMusic || canControlAudio ? <LyricMusicControls
-          active={keyboardActive}
+          active={keyboardActive && liveSlide?.itemType === "song"}
           playbackKey={liveItem?.id}
-          onPedalNextSong={() => moveSong(1)}
+          onPedalNextSong={() => {
+            const nextIndex = nextWorshipItemIndex(slides, liveIndex);
+            if (nextIndex >= 0) {
+              navigationGenerationRef.current += 1;
+              setLocalIndex(nextIndex);
+              void publishWorshipSlide(nextIndex, navigationGenerationRef.current);
+            }
+          }}
           onVoicesChange={setVoicesEnabled}
           vocal={liveSong?.harmony ? { songId: liveSong.id, revision: liveSong.harmony.revision, load: harmony.load, settings: harmony.settings, songKey: harmonySongKey(chordChart) ?? currentAbsoluteKey, transpose: liveTranspose, request: vocalRequest, onOpen: () => setHarmonyOpen(true) } : undefined}
           rootChord={baseAbsoluteKey}
@@ -1633,7 +1649,7 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
       {topbarSlot ? createPortal(toolbar, topbarSlot) : null}
 
       <div className="musician-song-navigation">
-        <button aria-label="Previous song" className="musician-song-step-button" disabled={currentSongIndex <= 0} onClick={() => moveSong(-1)} title="Previous song" type="button">
+        <button aria-label="Previous song" className="musician-song-step-button" disabled={adjacentWorshipSongIndex(slides, liveIndex, -1) < 0} onClick={() => moveSong(-1)} title="Previous song" type="button">
           <ChevronLeft size={16} aria-hidden="true" />
           <span className="musician-song-step-label">Previous</span>
         </button>
@@ -1671,7 +1687,7 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
             </div>
           ))}
         </nav>
-        <button aria-label="Next song" className="musician-song-step-button" disabled={currentSongIndex < 0 || currentSongIndex >= worshipItems.length - 1} onClick={() => moveSong(1)} title="Next song" type="button">
+        <button aria-label="Next song" className="musician-song-step-button" disabled={adjacentWorshipSongIndex(slides, liveIndex, 1) < 0} onClick={() => moveSong(1)} title="Next song" type="button">
           <span className="musician-song-step-label">Next</span>
           <ChevronRight size={16} aria-hidden="true" />
         </button>
@@ -1737,10 +1753,13 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
             <p>The service has moved to the next section.</p>
           </div>
         ) : liveSlide.itemType !== "song" ? (
-          <div className="musician-live-waiting">
-            <p className="eyebrow">Current service item</p>
-            <h3>{liveSlide.sectionTitle}</h3>
-            <p>The congregation view is not on a song right now.</p>
+          <div className="musician-service-item" aria-label="Current worship item">
+            <h3>{liveItem?.title ?? liveSlide.title}</h3>
+            <div className="musician-service-item-slide">
+              {liveSlide.imageUrl || liveSlide.montageImageUrls?.[0] ? (
+                <ScaledSlideImage alt={liveItem?.title ?? liveSlide.title} src={liveSlide.imageUrl ?? liveSlide.montageImageUrls![0]} fitMode={liveSlide.fitMode} />
+              ) : <AutoFitSlideText text={liveSlide.text} backgroundImageUrl={liveSlide.textBackgroundImageUrl} />}
+            </div>
           </div>
         ) : readerMode === "scroll" ? (
           <div className="musician-scroll-reader">
@@ -1910,6 +1929,8 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
               <span className="musician-page-label">Next</span>
               {pageNextSlide?.itemType === "worship_end" ? (
                 <div className="musician-next-lyrics is-end"><span>Finish worship</span></div>
+              ) : pageNextSlide?.imageUrl || pageNextSlide?.montageImageUrls?.[0] ? (
+                <ScaledSlideImage alt={pageNextSlide.title} src={pageNextSlide.imageUrl ?? pageNextSlide.montageImageUrls![0]} fitMode={pageNextSlide.fitMode} />
               ) : pageNextSlide?.slideKind === "title" ? (
                 <div className="musician-next-song-preview">
                   <Music2 size={26} aria-hidden="true" />
