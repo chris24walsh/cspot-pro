@@ -1,3 +1,4 @@
+import { preparePresentationImage } from "../presentationImageUpload";
 import { createServiceItem } from "../serviceItemInsertion";
 import { RepeatMenu } from "./RepeatMenu";
 import { compactSongSlides } from "../compactSongSlides";
@@ -2378,7 +2379,7 @@ export function PresentationView({
     try {
       const existingImages = fillerMediaPlanItem.files.filter((file) => file.content_type?.startsWith("image/"));
       for (const [index, file] of Array.from(files).entries()) {
-        const stored = await uploadStoredFile({ file, display_name: file.name });
+        const stored = await uploadStoredFile({ file: await preparePresentationImage(file), display_name: file.name });
         await attachItemFile(fillerMediaPlanItem.id, {
           file_id: stored.id,
           sort_order: existingImages.length + index,
@@ -2970,6 +2971,8 @@ export function PresentationView({
       const title = imageFiles.length === 1
         ? imageFiles[0].name.replace(/\.[^.]+$/, "")
         : `${imageFiles[0].name.replace(/\.[^.]+$/, "")} + ${imageFiles.length - 1}`;
+      const preparedImages: File[] = [];
+      for (const file of imageFiles) preparedImages.push(await preparePresentationImage(file));
       const item = await createServiceItem(plan.id, {
         parent_item_id: searchParentItemId,
         item_type: sectionPlanItem(searchParentItemId)?.item_type ?? "announcements",
@@ -2979,8 +2982,8 @@ export function PresentationView({
         key_signature: null,
         song_id: null,
       }, ensureWorshipAnchor);
-      for (const [index, file] of imageFiles.entries()) {
-        const stored = await uploadStoredFile({ file, display_name: file.name });
+      for (const [index, file] of preparedImages.entries()) {
+        const stored = await uploadStoredFile({ file, display_name: imageFiles[index].name });
         await attachItemFile(item.id, { file_id: stored.id, sort_order: index });
       }
       await reloadAfterInsertedItem(item);
@@ -6268,7 +6271,7 @@ export function PresentationView({
             </details> : null}
             <details className="item-editor-fieldset item-editor-disclosure" open={itemEditorSection === "media"}>
             <summary onClick={(event) => { event.preventDefault(); setItemEditorSection((current) => current === "media" ? null : "media"); }}>Images and backgrounds</summary>
-            <p>Songs and Scripture readings use the first image as a background behind the text. A section image applies to all its songs and readings; an item image overrides it. Other items show images as slides or a montage.</p>
+            <p>Songs and Scripture readings use the first image as a background behind the text. A section image applies to all its songs and readings; an item image overrides it. Other items show images as slides or a montage. Large photos are compressed automatically before upload.</p>
             {canAttachDeck ? <label className="pre-service-upload-control">
               Add images
               <input

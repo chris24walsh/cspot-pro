@@ -1985,3 +1985,10 @@ readings and image items between shared-set songs. Both page and scroll modes
 render these items directly and service sync recognises them as worship content.
 After song playback, the next pedal action enters the next item rather than
 skipping to the next song; the explicit song-step controls remain song-only.
+
+Presenter background and image-item uploads prepare large JPEG/PNG/WebP files
+in the browser before multipart upload. Images fit within a 3840-pixel longest
+edge and an 850 KiB encoded budget, reducing quality and dimensions as needed.
+PNG/WebP transparency is retained, and small files, vectors, GIFs and
+imported slide decks are preserved. Source files on the user's device are not
+modified.

@@ -1133,3 +1133,7 @@ requires a real audio capture; OSC carries no audio.
 Worship Live includes Scripture readings and images inside worship sections in
 its slide/pedal navigation and service sync. Non-song items show their actual
 content in either reading mode, and local music playback stops on entry.
+
+Large presenter backgrounds and image-item uploads are compressed in the browser
+to fit common proxy upload limits, while small images and imported decks remain
+unchanged.

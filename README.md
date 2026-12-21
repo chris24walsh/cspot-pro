@@ -1151,3 +1151,5 @@ and readings unless an individual item has its own image.
 Worship Live also follows readings and images inside the worship section. Slide
 arrows and the pedal visit them in order; the separate song arrows skip directly
 to the previous or next song.
+Large background photos and image-item uploads are compressed automatically to
+fit upload limits; small images remain unchanged.
