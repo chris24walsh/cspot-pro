@@ -1153,3 +1153,9 @@ arrows and the pedal visit them in order; the separate song arrows skip directly
 to the previous or next song.
 Large background photos and image-item uploads are compressed automatically to
 fit upload limits; small images remain unchanged.
+
+Bible search accepts ranges such as **Luke 2:1-20** and also offers exact book,
+chapter and verse controls. Choose **Verses per slide** before adding, or edit an
+existing reading's passage reference and slide size in item settings. Prepared
+readings show their position within the planned passage. Enable **Browse beyond
+passage** for free navigation, then use **Return to passage** to restore it.

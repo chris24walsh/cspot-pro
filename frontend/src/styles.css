@@ -14640,3 +14640,8 @@ button.musician-page {
 }
 .musician-service-item h3 { margin: 0; padding: 8px 36px; }
 .musician-service-item-slide { flex: 1; min-height: 0; position: relative; width: 100%; }
+
+.bible-passage-status { font-size: 12px; font-weight: 600; margin: 4px 0; }
+.bible-nav-row .bible-passage-status { flex-basis: 100%; }
+.bible-passage-status.is-outside { color: #a45b08; }
+.musician-service-item > .bible-passage-status { padding: 0 36px; }

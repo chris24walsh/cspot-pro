@@ -112,7 +112,15 @@ export interface PlanItem {
   presentation_options?: PresentationOptions;
 }
 
+export interface BibleReadingOptions {
+  reference: string;
+  text: string;
+  verses_per_slide: number;
+  limit_to_passage: boolean;
+}
+
 export interface PresentationOptions {
+  bible_reading?: BibleReadingOptions;
   service_placement?: boolean;
   template_id?: string;
   scheduled_start?: string;

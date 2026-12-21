@@ -499,7 +499,7 @@ export function ServiceBroadcastView({ canControl = false, onOpenSettings }: { c
               </div>
             ) : (
               <div className="presentation-stage service-broadcast-presentation-stage">
-                {liveSlide.slideKind !== "title" && liveSlide.sectionTitle ? <div className="stage-title">{liveSlide.sectionTitle}</div> : null}
+                {liveSlide.slideKind !== "title" && liveSlide.sectionTitle ? <div className="stage-title">{liveSlide.bibleReference ?? liveSlide.sectionTitle}</div> : null}
                 <AutoFitSlideText
                   backgroundImageUrl={liveSlide?.textBackgroundImageUrl}
                   className={liveSlide.slideKind === "title" ? "is-title-slide" : undefined}

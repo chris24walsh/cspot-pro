@@ -80,3 +80,7 @@ as text backgrounds for songs and passages; a section image is inherited unless
 overridden per item. Imported sermon/deck slides retain their original rendering.
 Worship Live navigation now retains readings and images within worship sections,
 including after the final song, rather than filtering the service to songs only.
+
+Bible range selection now supports prepared verse groups with range progress,
+bounded navigation, optional free browsing and return to the planned passage.
+Older single-slide readings remain unchanged until configured in item settings.

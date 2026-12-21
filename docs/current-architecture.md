@@ -477,7 +477,7 @@ initial lazy load for workspaces the user has not opened.
 Slides are derived from plan items by content type:
 
 - songs -> split into multiple worship slides
-- readings -> single text slide based on passage text
+- readings -> configured verse groups for scoped passages; legacy readings retain a single text slide
 - deck-backed items -> one rendered image slide per deck page
 - generic sections -> single text slide
 
@@ -1992,3 +1992,13 @@ edge and an 850 KiB encoded budget, reducing quality and dimensions as needed.
 PNG/WebP transparency is retained, and small files, vectors, GIFs and
 imported slide decks are preserved. Source files on the user's device are not
 modified.
+
+
+Bible readings store their planned reference, numbered passage text, verse count
+per slide and navigation limit in `presentation_options.bible_reading`. Browsing
+updates the currently displayed reference/text while retaining the planned
+passage for range status and Return to passage. All presentation surfaces derive
+the same verse groups. Up/Down in Present traverses prepared pages and stops at
+the range boundaries unless Browse beyond passage is enabled. Left/Right
+continues through the service. Existing readings can be configured through item
+settings and otherwise retain their previous behaviour.

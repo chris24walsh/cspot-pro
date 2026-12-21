@@ -1,3 +1,4 @@
+import { parseBibleReference, plannedBibleReading, biblePositionLabel, readingVerseCount } from "../bibleReading";
 import { preparePresentationImage } from "../presentationImageUpload";
 import { createServiceItem } from "../serviceItemInsertion";
 import { RepeatMenu } from "./RepeatMenu";
@@ -153,6 +154,7 @@ const INLINE_EDIT_ITEM_TYPES = new Set([...FILLER_MEDIA_ITEM_TYPES, ...FIXED_WEL
 
 const EMPTY_ITEM_EDIT_DRAFT: { title: string; comment: string; planned_start: string; auto_collapse_items: boolean } & Required<Omit<PresentationOptions, "service_placement">> = {
   title: "", comment: "", planned_start: "", auto_collapse_items: false,
+  bible_reading: { reference: "", text: "", verses_per_slide: 1, limit_to_passage: true },
   template_id: "", scheduled_start: "", backing_audio_id: "", stop_backing_audio: false,
   dwell_seconds: 8, auto_advance_seconds: 8, transition: "fade", fit_mode: "contain", overlay_text: "",
   overlay_mode: "none", overlay_countdown_seconds: 300, overlay_countdown_until: "", overlay_position: "bottom",
@@ -411,20 +413,6 @@ function normalizeBibleReferenceSearchQuery(raw: string, books: BibleBook[]) {
   }
 
   return `${book.name} ${chapter}:${verseFrom}${verseTo ? `-${verseTo}` : ""}`;
-}
-
-function parseBibleReference(reference: string) {
-  const match = reference.trim().match(/^(.*)\s+(\d+):(\d+)(?:-(\d+))?$/);
-  if (!match) {
-    return null;
-  }
-
-  return {
-    book: match[1].trim(),
-    chapter: Number(match[2]),
-    verseFrom: Number(match[3]),
-    verseTo: match[4] ? Number(match[4]) : Number(match[3]),
-  };
 }
 
 async function tryFetchBiblePassage(
@@ -743,6 +731,8 @@ export function PresentationView({
   const [bibleChapter, setBibleChapter] = useState("3");
   const [bibleVerseFrom, setBibleVerseFrom] = useState("16");
   const [bibleVerseTo, setBibleVerseTo] = useState("");
+  const [bibleVersesPerSlide, setBibleVersesPerSlide] = useState(1);
+  const [bibleNavigationBusy, setBibleNavigationBusy] = useState(false);
   const [railDragId, setRailDragId] = useState<string | null>(null);
   const [railDropTarget, setRailDropTarget] = useState<{ id: string; placement: RailPlacement } | null>(null);
   const [railReordering, setRailReordering] = useState(false);
@@ -1018,7 +1008,7 @@ export function PresentationView({
       : null;
   const stageContextTitle =
     liveSlide?.itemType === "song" || liveSlide?.itemType === "reading"
-      ? liveSlide.sectionTitle || liveSlide.title
+      ? liveSlide.bibleReference || liveSlide.sectionTitle || liveSlide.title
       : "";
   const stageContextCounter = liveSlide?.itemType === "song" ? liveSectionCounter : null;
   const stageSlideCounter = liveSectionCounter ?? `${liveIndex + 1} / ${slides.length}`;
@@ -1114,7 +1104,8 @@ export function PresentationView({
       setItemEditDraft({
         ...EMPTY_ITEM_EDIT_DRAFT,
         ...freshItem.presentation_options,
-        title: freshItem.title,
+        title: freshItem.presentation_options?.bible_reading?.reference ?? freshItem.title,
+        bible_reading: freshItem.presentation_options?.bible_reading ?? { reference: freshItem.title, text: freshItem.comment ?? "", verses_per_slide: 1, limit_to_passage: true },
         comment: freshItem.comment ?? "",
         planned_start: freshItem.parent_item_id ? (freshItem.planned_start ?? "") : (freshPlan.queued_start ? shiftClock(freshPlan.queued_start, welcomeLeadSeconds((freshPlan.items.length ? freshPlan.items : currentPlanType?.default_outline) ?? [])) : ""),
         auto_collapse_items: Boolean(freshSection?.auto_collapse_items),
@@ -2439,13 +2430,22 @@ export function PresentationView({
     }
     setFillerMediaBusy(true);
     try {
+      let readingOptions = fillerMediaPlanItem.presentation_options?.bible_reading;
+      if (fillerMediaPlanItem.item_type === "reading" && (parseBibleReference(title) || readingOptions)) {
+        const reference = parseBibleReference(title);
+        if (!reference) throw new Error("Enter a passage such as Luke 2:1-20.");
+        const passage = await getBiblePassage(fillerMediaPlanItem.key_signature || bibleVersion, reference.book, reference.chapter, reference.verseFrom, reference.verseTo);
+        readingOptions = plannedBibleReading(passage, itemEditDraft.bible_reading.verses_per_slide, itemEditDraft.bible_reading.limit_to_passage);
+      }
       const details = {
         ...(title !== fillerMediaPlanItem.title ? { title } : {}),
         ...(fillerMediaPlanItem.item_type === "announcements" ? { comment: itemEditDraft.comment.trim() || null } : {}),
         ...(fillerMediaPlanItem.parent_item_id ? { planned_start: fillerMediaPlanItem.planned_start ?? null } : {}),
+        ...(fillerMediaPlanItem.item_type === "reading" && readingOptions ? { title: readingOptions.reference, comment: readingOptions.text } : {}),
         save_template: saveItemTemplate,
         presentation_options: {
           ...fillerMediaPlanItem.presentation_options,
+          bible_reading: readingOptions,
           backing_audio_id: itemEditDraft.backing_audio_id,
           stop_backing_audio: itemEditDraft.stop_backing_audio,
           scheduled_start: fillerMediaPlanItem.parent_item_id ? fillerMediaPlanItem.planned_start ?? "" : undefined,
@@ -3217,12 +3217,15 @@ export function PresentationView({
       setMessage("Only worship team members, worship leaders, and service leaders can add Scripture to the running order.");
       return;
     }
+    const passage = await getBiblePassage(result.version, result.book, result.chapter, result.verse_from, result.verse_to);
+    const readingOptions = plannedBibleReading(passage, bibleVersesPerSlide);
     const createdItem = await createServiceItem(plan.id, {
       parent_item_id: searchParentItemId,
       item_type: "reading",
       sequence: sequenceForSearchInsert(afterIndex),
-      title: result.reference,
-      comment: result.text,
+      title: passage.reference,
+      comment: passage.text,
+      presentation_options: { bible_reading: readingOptions },
       key_signature: result.version,
       song_id: null,
     }, ensureWorshipAnchor);
@@ -3382,8 +3385,22 @@ export function PresentationView({
     void selectTopSearchResult();
   }
 
+  async function changeBibleScope(limitToPassage: boolean, returnToPassage = false) {
+    const options = currentPlanItem?.presentation_options?.bible_reading;
+    if (!plan || !currentPlanItem || !options || bibleNavigationBusy) return;
+    setBibleNavigationBusy(true);
+    try {
+      await updatePlanItem(currentPlanItem.id, {
+        ...(returnToPassage ? { title: options.reference, comment: options.text } : {}),
+        presentation_options: { ...currentPlanItem.presentation_options, bible_reading: { ...options, limit_to_passage: limitToPassage } },
+      });
+      await load(plan.id, { silent: true, preserveLocation: { planItemId: currentPlanItem.id, slideOffset: returnToPassage ? 0 : liveSlide?.biblePage ? liveSlide.biblePage - 1 : 0 } });
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Could not update passage scope."); }
+    finally { setBibleNavigationBusy(false); }
+  }
+
   async function navigateBibleReading(mode: "verse" | "chapter", delta: -1 | 1) {
-    if (!plan || !currentPlanItem || currentPlanItem.item_type !== "reading") {
+    if (!plan || !currentPlanItem || currentPlanItem.item_type !== "reading" || bibleNavigationBusy) {
       return;
     }
     if (!canEditPlan) {
@@ -3391,14 +3408,22 @@ export function PresentationView({
       return;
     }
 
-    const parsed = parseBibleReference(currentPlanItem.title);
-    if (!parsed) {
-      setMessage("This reading does not have a standard Bible reference yet.");
-      return;
+    const readingOptions = currentPlanItem.presentation_options?.bible_reading;
+    if (mode === "verse" && readingOptions) {
+      const next = slides[liveIndex + delta];
+      if (next?.planItemId === currentPlanItem.id) {
+        selectSlideFromOperator(liveIndex + delta);
+        return;
+      }
+      if (readingOptions.limit_to_passage) return;
     }
+    if (mode === "chapter" && readingOptions?.limit_to_passage) return;
+    const parsed = parseBibleReference(liveSlide?.bibleReference ?? currentPlanItem.title);
+    if (!parsed) { setMessage("This reading does not have a standard Bible reference yet."); return; }
     const currentReference = parsed;
-
-    const span = Math.max(currentReference.verseTo - currentReference.verseFrom, 0);
+    const plannedReference = readingOptions ? parseBibleReference(readingOptions.reference) : null;
+    const verseCount = readingOptions ? readingVerseCount(readingOptions.verses_per_slide) || (plannedReference ? plannedReference.verseTo - plannedReference.verseFrom + 1 : 1) : 1;
+    const span = readingOptions ? verseCount - 1 : Math.max(currentReference.verseTo - currentReference.verseFrom, 0);
     const versionCode = currentPlanItem.key_signature || bibleVersion || "ASV";
     const currentSlideOffset = Math.max(
       slides.findIndex((slide) => slide.id === liveSlide?.id) -
@@ -3407,7 +3432,7 @@ export function PresentationView({
     );
 
     async function resolveVerseStep() {
-      const sameChapterVerse = currentReference.verseFrom + delta;
+      const sameChapterVerse = !readingOptions ? currentReference.verseFrom + delta : delta > 0 ? currentReference.verseTo + 1 : currentReference.verseFrom - span - 1;
       if (sameChapterVerse > 0) {
         const sameChapterPassage = await tryFetchBiblePassage(
           versionCode,
@@ -3479,6 +3504,7 @@ export function PresentationView({
       return null;
     }
 
+    setBibleNavigationBusy(true);
     try {
       const passage = mode === "verse" ? await resolveVerseStep() : await resolveChapterStep();
       if (!passage) {
@@ -3495,13 +3521,13 @@ export function PresentationView({
       await load(plan.id, {
         preserveLocation: {
           planItemId: currentPlanItem.id,
-          slideOffset: currentSlideOffset,
+          slideOffset: readingOptions ? 0 : currentSlideOffset,
         },
         silent: true,
       });
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not move to the next Bible passage.");
-    }
+    } finally { setBibleNavigationBusy(false); }
   }
 
   async function attachImportedDriveDeck(file: GoogleDriveFile) {
@@ -3949,6 +3975,9 @@ export function PresentationView({
       return;
     }
 
+    if (bibleSearchInsertInFlightRef.current) return;
+    bibleSearchInsertInFlightRef.current = true;
+    setBibleNavigationBusy(true);
     try {
       const passage = await getBiblePassage(
         bibleVersion,
@@ -3978,7 +4007,7 @@ export function PresentationView({
           ? "Passage not found in the local Bible data yet. Try John 3:16 WEB, or import more Bible text later."
           : messageText,
       );
-    }
+    } finally { bibleSearchInsertInFlightRef.current = false; setBibleNavigationBusy(false); }
   }
 
   useEffect(() => {
@@ -5123,16 +5152,21 @@ export function PresentationView({
             ) : null}
             {currentPlanItem?.item_type === "reading" && canEditPlan ? (
               <div className="action-row bible-nav-row is-open">
-                <button aria-label="Previous chapter" className="text-button" disabled={!canEditPlan} onClick={() => void navigateBibleReading("chapter", -1)} title="Previous chapter" type="button">
+                {currentPlanItem.presentation_options?.bible_reading ? <>
+                  <span role="status" className={`bible-passage-status ${liveSlide?.bibleInPassage ? "" : "is-outside"}`}>{biblePositionLabel(liveSlide)}</span>
+                  <label className="inline-checkbox"><input type="checkbox" disabled={bibleNavigationBusy} checked={!currentPlanItem.presentation_options.bible_reading.limit_to_passage} onChange={(event) => void changeBibleScope(!event.target.checked)} /><span>Browse beyond passage</span></label>
+                  <button className="text-button" type="button" disabled={bibleNavigationBusy} onClick={() => void changeBibleScope(currentPlanItem.presentation_options!.bible_reading!.limit_to_passage, true)}>Return to passage</button>
+                </> : null}
+                <button aria-label="Previous chapter" className="text-button" disabled={bibleNavigationBusy || currentPlanItem.presentation_options?.bible_reading?.limit_to_passage} onClick={() => void navigateBibleReading("chapter", -1)} title="Previous chapter" type="button">
                   &lt;&lt;
                 </button>
-                <button aria-label="Previous verse" className="text-button" disabled={!canEditPlan} onClick={() => void navigateBibleReading("verse", -1)} title="Previous verse" type="button">
+                <button aria-label="Previous verse" className="text-button" disabled={bibleNavigationBusy || (currentPlanItem.presentation_options?.bible_reading?.limit_to_passage && slides[liveIndex - 1]?.planItemId !== currentPlanItem.id)} onClick={() => void navigateBibleReading("verse", -1)} title="Previous verse" type="button">
                   &lt;
                 </button>
-                <button aria-label="Next verse" className="text-button" disabled={!canEditPlan} onClick={() => void navigateBibleReading("verse", 1)} title="Next verse" type="button">
+                <button aria-label="Next verse" className="text-button" disabled={bibleNavigationBusy || (currentPlanItem.presentation_options?.bible_reading?.limit_to_passage && slides[liveIndex + 1]?.planItemId !== currentPlanItem.id)} onClick={() => void navigateBibleReading("verse", 1)} title="Next verse" type="button">
                   &gt;
                 </button>
-                <button aria-label="Next chapter" className="text-button" disabled={!canEditPlan} onClick={() => void navigateBibleReading("chapter", 1)} title="Next chapter" type="button">
+                <button aria-label="Next chapter" className="text-button" disabled={bibleNavigationBusy || currentPlanItem.presentation_options?.bible_reading?.limit_to_passage} onClick={() => void navigateBibleReading("chapter", 1)} title="Next chapter" type="button">
                   &gt;&gt;
                 </button>
               </div>
@@ -5837,7 +5871,7 @@ export function PresentationView({
                   ref={searchInputRef}
                   placeholder={
                     searchMode === "bible"
-                      ? "John 3 16 or shepherd"
+                      ? "Luke 2:1-20 or shepherd"
                       : searchMode === "video"
                         ? "YouTube link, video ID, or Drive video name"
                         : "Amazing Grace"
@@ -5845,6 +5879,18 @@ export function PresentationView({
                   value={searchQuery}
                 />
               </label>
+            </div> : null}
+
+            {searchMode === "bible" ? <div className="dialog-form-grid">
+              <label>Verses per slide<select value={bibleVersesPerSlide} onChange={(event) => setBibleVersesPerSlide(Number(event.target.value))}>{[1, 2, 3, 4, 5, 10, 0].map(count => <option key={count} value={count}>{count || "Whole passage"}</option>)}</select></label>
+              <small>Search a range such as Luke 2:1-20, or choose exact verses below. Readings stay within their passage unless you enable free browsing.</small>
+              <details className="wide-field"><summary>Choose exact passage</summary><div className="dialog-form-grid">
+                <label>Book<select value={bibleBook} onChange={(event) => setBibleBook(event.target.value)}>{bibleBooks.map(book => <option key={book.id} value={book.name}>{book.name}</option>)}</select></label>
+                <label>Chapter<input type="number" min="1" value={bibleChapter} onChange={(event) => setBibleChapter(event.target.value)} /></label>
+                <label>From verse<input type="number" min="1" value={bibleVerseFrom} onChange={(event) => setBibleVerseFrom(event.target.value)} /></label>
+                <label>To verse<input type="number" min={bibleVerseFrom || "1"} value={bibleVerseTo} placeholder={bibleVerseFrom} onChange={(event) => setBibleVerseTo(event.target.value)} /></label>
+                <button className="primary-button" type="button" disabled={!canAddPlanItem || bibleNavigationBusy} onClick={() => void addBiblePassageSlide()}>Add passage</button>
+              </div></details>
             </div> : null}
 
             {searchMode === "video" ? (
@@ -6194,9 +6240,14 @@ export function PresentationView({
             </div>
             <div className="form-grid item-details-grid">
               <label>
-                <span>Item name</span>
+                <span>{fillerMediaPlanItem.item_type === "reading" ? "Passage reference" : "Item name"}</span>
                 <input disabled={fillerMediaBusy} onChange={(event) => setItemEditDraft((current) => ({ ...current, title: event.target.value }))} value={itemEditDraft.title} />
               </label>
+              {fillerMediaPlanItem.item_type === "reading" ? <>
+                <label>Verses per slide<select value={itemEditDraft.bible_reading.verses_per_slide} onChange={(event) => setItemEditDraft(current => ({ ...current, bible_reading: { ...current.bible_reading, verses_per_slide: Number(event.target.value) } }))}>{[1, 2, 3, 4, 5, 10, 0].map(count => <option key={count} value={count}>{count || "Whole passage"}</option>)}</select></label>
+                <label className="inline-checkbox wide-field"><input type="checkbox" checked={itemEditDraft.bible_reading.limit_to_passage} onChange={(event) => setItemEditDraft(current => ({ ...current, bible_reading: { ...current.bible_reading, limit_to_passage: event.target.checked } }))} /><span>Keep verse navigation within the planned passage</span></label>
+                <small className="wide-field">For example, Luke 2:1-20. Saving prepares slides from that passage.</small>
+              </> : null}
               {fillerMediaPlanItem.song_id ? <button className="text-button" type="button" onClick={() => openSongEditor(fillerMediaPlanItem.song_id!)}>Edit song lyrics</button> : null}
               {fillerMediaPlanItem.item_type === "announcements" ? <label className="wide-field"><span>Announcement text <small>(optional)</small></span><textarea disabled={fillerMediaBusy} onChange={(event) => setItemEditDraft((current) => ({ ...current, comment: event.target.value }))} rows={3} value={itemEditDraft.comment} /></label> : null}
             </div>

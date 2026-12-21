@@ -872,7 +872,7 @@ it('displays sounding chords with a capo and follows changes to the sounding key
 });
 
 
-it.each([{ scroll: false, initialReading: false }, { scroll: true, initialReading: false }, { scroll: false, initialReading: true }])('navigates through service readings and images between songs in Worship Live ($scroll, $initialReading)', async ({ scroll, initialReading }) => {
+it.each([{ scroll: false, initialReading: false, preparedReading: false }, { scroll: true, initialReading: false, preparedReading: false }, { scroll: false, initialReading: true, preparedReading: false }, { scroll: false, initialReading: false, preparedReading: true }])('navigates through service readings and images between songs in Worship Live ($scroll, $initialReading)', async ({ scroll, initialReading, preparedReading }) => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1710, 768));
   vi.mocked(getPresentationLiveState).mockResolvedValue({ plan_id: 'service', index: 0, updated_at: 1, worship_coupled: true, plan_item_id: initialReading ? 'reading' : 'carol-a', slide_offset: 0 } as Awaited<ReturnType<typeof getPresentationLiveState>>);
@@ -881,7 +881,7 @@ it.each([{ scroll: false, initialReading: false }, { scroll: true, initialReadin
   const plan = { id: 'worship-set', items: [{ id: 'carol-a', item_type: 'song', song_id: 'song-a', sequence: '10', title: 'First carol' }, { id: 'carol-b', item_type: 'song', song_id: 'song-b', sequence: '40', title: 'Second carol' }] } as PlanDetail;
   const servicePlan = { id: 'service', items: [
     { id: 'worship', item_type: 'worship_set', sequence: '30', title: 'Carols and readings', files: [] },
-    { id: 'reading', parent_item_id: 'worship', item_type: 'reading', sequence: '20', title: 'Luke 2:1–7', comment: 'In those days a decree went out.', files: [] },
+    { id: 'reading', parent_item_id: 'worship', item_type: 'reading', sequence: '20', title: preparedReading ? 'Luke 2:1-2' : 'Luke 2:1–7', comment: preparedReading ? '1. In those days a decree went out.\n2. Glory to God.' : 'In those days a decree went out.', presentation_options: preparedReading ? { bible_reading: { reference: 'Luke 2:1-2', text: '1. In those days a decree went out.\n2. Glory to God.', verses_per_slide: 1, limit_to_passage: true } } : {}, files: [] },
     { id: 'image', parent_item_id: 'worship', item_type: 'custom', sequence: '30', title: 'Nativity image', files: [{ file_id: 'nativity', content_type: 'image/jpeg' }] },
     { id: 'sermon', item_type: 'sermon', sequence: '50', title: 'Sermon', files: [] },
   ] } as unknown as PlanDetail;
@@ -896,12 +896,18 @@ it.each([{ scroll: false, initialReading: false }, { scroll: true, initialReadin
     if (!initialReading) expect(updatePresentationLiveState).toHaveBeenLastCalledWith('service', expect.objectContaining({ plan_item_id: 'reading', worship_coupled: true }));
     expect(container.querySelector<HTMLButtonElement>('[aria-label="Next song"]')!.disabled).toBe(false);
     expect(container.querySelector<HTMLButtonElement>('[aria-label="Previous song"]')!.disabled).toBe(false);
+    if (preparedReading) {
+      expect(container.querySelector('[role="status"]')?.textContent).toContain('Start of passage');
+      await next();
+      expect(container.querySelector('[aria-label="Current worship item"]')?.textContent).toContain('Glory to God.');
+      expect(container.querySelector('[role="status"]')?.textContent).toContain('End of passage');
+    }
     await next();
     expect(container.querySelector('[aria-label="Current worship item"] img')?.getAttribute('src')).toContain('nativity');
     await next();
     expect(updatePresentationLiveState).toHaveBeenLastCalledWith('service', expect.objectContaining({ plan_item_id: 'carol-b', slide_offset: 0, worship_coupled: true }));
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Previous slide"]')!.click());
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Previous slide"]')!.click());
-    expect(container.querySelector('[aria-label="Current worship item"]')?.textContent).toContain('Luke 2:1–7');
+    expect(container.querySelector('[aria-label="Current worship item"]')?.textContent).toContain(preparedReading ? 'Luke 2:1-2' : 'Luke 2:1–7');
   } finally { act(() => root.unmount()); bounds.mockRestore(); vi.unstubAllGlobals(); vi.clearAllMocks(); }
 });

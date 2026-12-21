@@ -1137,3 +1137,8 @@ content in either reading mode, and local music playback stops on entry.
 Large presenter backgrounds and image-item uploads are compressed in the browser
 to fit common proxy upload limits, while small images and imported decks remain
 unchanged.
+
+Prepared Bible readings have an explicit verse range and a configurable number
+of verses per slide (or the whole passage). Present and Worship Live show current
+references and passage progress. Present defaults to bounded verse navigation;
+free browsing is opt-in and retains the original passage for a quick return.

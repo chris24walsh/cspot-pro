@@ -1,3 +1,4 @@
+import { biblePositionLabel } from "../bibleReading";
 import { worshipLiveItems, nextWorshipItemIndex, adjacentWorshipSongIndex } from "../worshipLiveContent";
 import { AutoFitSlideText } from "./AutoFitSlideText";
 import { ScaledSlideImage } from "./ScaledSlideImage";
@@ -1754,7 +1755,8 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
           </div>
         ) : liveSlide.itemType !== "song" ? (
           <div className="musician-service-item" aria-label="Current worship item">
-            <h3>{liveItem?.title ?? liveSlide.title}</h3>
+            <h3>{liveSlide.bibleReference ?? liveItem?.title ?? liveSlide.title}</h3>
+            {liveSlide.biblePassageReference ? <p className={`bible-passage-status ${liveSlide.bibleInPassage ? "" : "is-outside"}`} role="status">{biblePositionLabel(liveSlide)}</p> : null}
             <div className="musician-service-item-slide">
               {liveSlide.imageUrl || liveSlide.montageImageUrls?.[0] ? (
                 <ScaledSlideImage alt={liveItem?.title ?? liveSlide.title} src={liveSlide.imageUrl ?? liveSlide.montageImageUrls![0]} fitMode={liveSlide.fitMode} />

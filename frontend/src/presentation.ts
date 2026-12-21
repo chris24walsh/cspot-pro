@@ -1,3 +1,4 @@
+import { bibleReadingPages } from "./bibleReading";
 import { isNetworkDisplayLocation } from "./browserRouting";
 import type { PlanItem, RenderedSlide, Song } from "./api";
 import { appApiBasePath, appAssetUrl } from "./paths";
@@ -36,6 +37,13 @@ export interface PresentationSlide {
   text: string;
   backgroundImageUrl?: string;
   textBackgroundImageUrl?: string;
+  bibleReference?: string;
+  biblePassageReference?: string;
+  bibleInPassage?: boolean;
+  bibleAtStart?: boolean;
+  bibleAtEnd?: boolean;
+  biblePage?: number;
+  biblePages?: number;
   countdownSeconds?: number;
   montageImageUrls?: string[];
   montageRandom?: boolean;
@@ -632,9 +640,12 @@ function buildIndividualPresentationSections(
       ...presentationOptions,
     };
 
+    const readingPages = readingWithText ? bibleReadingPages(item) : [];
     return {
       ...sectionBase,
-      slides: [{ ...slide }],
+      slides: readingPages.length
+        ? readingPages.map((page, index) => ({ ...slide, ...page, id: `${item.id}:reading:${index}`, title: page.bibleReference }))
+        : [{ ...slide }],
     };
   });
 }
