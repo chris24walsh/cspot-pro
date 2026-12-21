@@ -3,6 +3,7 @@ import { defaultPlanningDate } from "./planningDates";
 
 export const WORSHIP_SET_PLAN_TYPE = "Worship Set";
 export const WORSHIP_SET_ANCHOR_ITEM_TYPE = "worship_set";
+export const SYNTHETIC_WORSHIP_ANCHOR_ID = "__worship_anchor__";
 
 function normalized(value: string | null | undefined) {
   return (value ?? "").trim().toLowerCase();
@@ -144,7 +145,7 @@ export function presentationItemsForService(serviceItems: PlanItem[], worshipSet
   const songIds = new Set(songs.map((item) => item.id));
   const firstSongIndex = merged.findIndex((item) => songIds.has(item.id));
   const anchor = serviceItems.find((item) => item.item_type === WORSHIP_SET_ANCHOR_ITEM_TYPE) ?? {
-    id: "__worship_anchor__", plan_id: serviceItems[0]?.plan_id ?? songs[0].plan_id,
+    id: SYNTHETIC_WORSHIP_ANCHOR_ID, plan_id: serviceItems[0]?.plan_id ?? songs[0].plan_id,
     song_id: null, item_type: WORSHIP_SET_ANCHOR_ITEM_TYPE,
     sequence: merged[firstSongIndex]?.sequence ?? "30.00", title: "Worship",
     comment: null, key_signature: null, teacher_notes: null, files: [],

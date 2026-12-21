@@ -1976,3 +1976,6 @@ is rendered behind fitted text in previews, output and livestream views.
 Worship children retain their stored ordering values when grouped in the
 presenter so service-owned readings can be inserted between shared-set songs.
 Explicit rail song insertion uses the existing `service_placement` option.
+Search insertion resolves the display-only worship section to a saved service
+item before adding Scripture, images, videos or imported decks. The temporary
+section ID is never sent as a child item's database parent.

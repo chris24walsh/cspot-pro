@@ -1,3 +1,4 @@
+import { createServiceItem } from "../serviceItemInsertion";
 import { RepeatMenu } from "./RepeatMenu";
 import { compactSongSlides } from "../compactSongSlides";
 import { parseSongTags, songTagLabel } from "../songTags";
@@ -130,6 +131,7 @@ import { isEditableKeyboardTarget, slideKeyboardDirection, type SlideKeyboardDir
 import { analyzeWorshipText, buildLyricsFromSections, canonicalizeWorshipLyrics } from "../worshipText";
 import {
   WORSHIP_SET_ANCHOR_ITEM_TYPE,
+  SYNTHETIC_WORSHIP_ANCHOR_ID,
   combinedPlanningItemCount,
   explicitPlanningItemCount,
   isPlanEditingLocked,
@@ -2587,7 +2589,7 @@ export function PresentationView({
     }
 
     return {
-      id: "__worship_anchor__",
+      id: SYNTHETIC_WORSHIP_ANCHOR_ID,
       plan_id: plan.id,
       song_id: null,
       item_type: WORSHIP_SET_ANCHOR_ITEM_TYPE,
@@ -2968,7 +2970,7 @@ export function PresentationView({
       const title = imageFiles.length === 1
         ? imageFiles[0].name.replace(/\.[^.]+$/, "")
         : `${imageFiles[0].name.replace(/\.[^.]+$/, "")} + ${imageFiles.length - 1}`;
-      const item = await createPlanItem(plan.id, {
+      const item = await createServiceItem(plan.id, {
         parent_item_id: searchParentItemId,
         item_type: sectionPlanItem(searchParentItemId)?.item_type ?? "announcements",
         sequence: sequenceForSearchInsert(searchInsertIndex ?? activeSectionInsertIndex()),
@@ -2976,7 +2978,7 @@ export function PresentationView({
         comment: null,
         key_signature: null,
         song_id: null,
-      });
+      }, ensureWorshipAnchor);
       for (const [index, file] of imageFiles.entries()) {
         const stored = await uploadStoredFile({ file, display_name: file.name });
         await attachItemFile(item.id, { file_id: stored.id, sort_order: index });
@@ -3212,7 +3214,7 @@ export function PresentationView({
       setMessage("Only worship team members, worship leaders, and service leaders can add Scripture to the running order.");
       return;
     }
-    const createdItem = await createPlanItem(plan.id, {
+    const createdItem = await createServiceItem(plan.id, {
       parent_item_id: searchParentItemId,
       item_type: "reading",
       sequence: sequenceForSearchInsert(afterIndex),
@@ -3220,7 +3222,7 @@ export function PresentationView({
       comment: result.text,
       key_signature: result.version,
       song_id: null,
-    });
+    }, ensureWorshipAnchor);
     setUndoAction({
       label: `adding ${result.reference}`,
       run: async () => {
@@ -3282,7 +3284,7 @@ export function PresentationView({
       }
 
       const resolvedTitle = youtubeResult?.title || videoFile?.name.replace(/\.[^.]+$/, "") || "YouTube Video";
-      const createdItem = await createPlanItem(plan.id, {
+      const createdItem = await createServiceItem(plan.id, {
         parent_item_id: searchParentItemId,
         item_type: "video",
         sequence: sequenceForSearchInsert(searchInsertIndex ?? activeSectionInsertIndex()),
@@ -3290,7 +3292,7 @@ export function PresentationView({
         comment: videoId,
         key_signature: videoFile ? "video-file" : "youtube",
         song_id: null,
-      });
+      }, ensureWorshipAnchor);
       if (videoFile) {
         const stored = await uploadStoredFile({
           file: videoFile,
@@ -3555,7 +3557,7 @@ export function PresentationView({
         closeSearchOverlay();
         return;
       }
-      const item = await createPlanItem(plan.id, {
+      const item = await createServiceItem(plan.id, {
         parent_item_id: searchParentItemId ?? targetItem?.id,
         item_type: "sermon",
         sequence: sequenceForSearchInsert(searchInsertIndex ?? sections.length - 1),
@@ -3563,7 +3565,7 @@ export function PresentationView({
         comment: `Imported from Google Drive: ${file.name}`,
         key_signature: null,
         song_id: null,
-      });
+      }, ensureWorshipAnchor);
       await attachItemFile(item.id, { file_id: imported.file.id, sort_order: 0 });
       void recordServiceHistory(`importing "${resolvedDeckTitle}"`, "Service", "slide_deck");
       await reloadAfterInsertedItem(item);
@@ -3607,7 +3609,7 @@ export function PresentationView({
         display_name: resolvedTitle,
         flatten_builds: false,
       });
-      const item = await createPlanItem(plan.id, {
+      const item = await createServiceItem(plan.id, {
         parent_item_id: searchParentItemId,
         item_type: "video",
         sequence: sequenceForSearchInsert(searchInsertIndex ?? activeSectionInsertIndex()),
@@ -3615,7 +3617,7 @@ export function PresentationView({
         comment: `Imported from Google Drive: ${file.name}`,
         key_signature: "video-file",
         song_id: null,
-      });
+      }, ensureWorshipAnchor);
       await attachItemFile(item.id, { file_id: imported.file.id, sort_order: 0 });
       void recordServiceHistory(`importing "${resolvedTitle}"`, "Service", "video");
       setUndoAction({
@@ -3792,12 +3794,12 @@ export function PresentationView({
       // their stored parent is null in the separate worship plan.
       let parentId = toWorship ? null : position.parent_item_id;
       let afterId = position.after_item_id;
-      const needsAnchor = parentId === "__worship_anchor__" || afterId === "__worship_anchor__";
+      const needsAnchor = parentId === SYNTHETIC_WORSHIP_ANCHOR_ID || afterId === SYNTHETIC_WORSHIP_ANCHOR_ID;
       if (needsAnchor) {
         const anchor = ensuredAnchor ?? await ensureWorshipAnchor();
         if (!anchor) throw new Error("Could not find the Worship section.");
-        if (parentId === "__worship_anchor__") parentId = anchor.id;
-        if (afterId === "__worship_anchor__") afterId = anchor.id;
+        if (parentId === SYNTHETIC_WORSHIP_ANCHOR_ID) parentId = anchor.id;
+        if (afterId === SYNTHETIC_WORSHIP_ANCHOR_ID) afterId = anchor.id;
       }
       const destinationItems = toWorship ? targetPlan.items : plan.items;
       // Other media in Worship belongs to the service anchor, while songs
