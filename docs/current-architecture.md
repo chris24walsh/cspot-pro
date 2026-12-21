@@ -1968,3 +1968,11 @@ changing only Auto for the same scene retains the applied scene key. Browser
 faders have soft ceilings at 0 dB for level/USB trim and +30 dB for analog gain,
 with per-popup boost consent. Physical desk and generic processing controls remain
 independent. Full-screen fine control is an opaque portal above app chrome.
+
+Presentation backgrounds for songs and text readings derive from the first
+attached image on the item, falling back to the parent section's first image.
+`textBackgroundImageUrl` keeps these separate from image-only/deck slides and
+is rendered behind fitted text in previews, output and livestream views.
+Worship children retain their stored ordering values when grouped in the
+presenter so service-owned readings can be inserted between shared-set songs.
+Explicit rail song insertion uses the existing `service_placement` option.

@@ -39,7 +39,7 @@ import { isMobileOrTabletDevice } from "../presentationDevice";
 import { PROGRAM_AUDIO_FADE_DURATION_MS } from "../audioTransitions";
 import { songLyricPageBlocks } from "../lyricPages";
 import { repeatedSectionGroups } from "../repeatedSections";
-import { mergeWorshipSetIntoService } from "../worshipSets";
+import { presentationItemsForService } from "../worshipSets";
 
 import { lyricHighlightPulse, lyricHighlightDistance, lyricHighlightTrail, lyricBarHighlightFill, timelineWithEntry, lyricBarLayout, lyricColumnWidths, wrapTimedLine, lyricCursorAt, lyricPlaybackBars, lyricPageStart, musicalSectionKey, type LyricBar, type LyricCursor, type LyricPosition } from "../lyricTiming";
 import { LyricMusicControls, TimingDot } from "./LyricMusicControls";
@@ -480,7 +480,7 @@ export function MusicianLiveView({ keyboardActive = true, singlePage = false, wo
   const presentationSlides = useMemo(() => buildPresentationSlides(worshipItems, songs), [songs, worshipItems]);
   const serviceSlides = useMemo(
     () => servicePlan
-      ? buildPresentationSlides(mergeWorshipSetIntoService(servicePlan.items, worshipItems), songs)
+      ? buildPresentationSlides(presentationItemsForService(servicePlan.items, worshipItems), songs)
       : presentationSlides,
     [presentationSlides, servicePlan, songs, worshipItems],
   );

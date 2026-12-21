@@ -135,7 +135,7 @@ import {
   isPlanEditingLocked,
   isWorshipSetPlan,
   matchingWorshipSetForService,
-  mergeWorshipSetIntoService,
+  presentationItemsForService,
   preferredServicePlanId,
   worshipSetType,
 } from "../worshipSets";
@@ -146,7 +146,7 @@ const AUDIO_FADE_INTERVAL_MS = PROGRAM_AUDIO_FADE_DURATION_MS / AUDIO_FADE_STEPS
 const REMOTE_LIVE_STATE_POLL_INTERVAL_MS = 250;
 const FILLER_MEDIA_ITEM_TYPES = new Set(["open_time", "sermon", "announcements"]);
 const FIXED_WELCOME_STAGE_TYPES = new Set(["welcome_montage", "welcome_countdown", "welcome_seated"]);
-const INLINE_EDIT_ITEM_TYPES = new Set([...FILLER_MEDIA_ITEM_TYPES, ...FIXED_WELCOME_STAGE_TYPES, "reading", "pre_service", "worship_set", "post_service", "custom"]);
+const INLINE_EDIT_ITEM_TYPES = new Set([...FILLER_MEDIA_ITEM_TYPES, ...FIXED_WELCOME_STAGE_TYPES, "song", "reading", "pre_service", "worship_set", "post_service", "custom"]);
 
 const EMPTY_ITEM_EDIT_DRAFT: { title: string; comment: string; planned_start: string; auto_collapse_items: boolean } & Required<Omit<PresentationOptions, "service_placement">> = {
   title: "", comment: "", planned_start: "", auto_collapse_items: false,
@@ -443,13 +443,15 @@ function SlideTextBlock({
   compact = false,
   className,
   maxFontSize,
+  backgroundImageUrl,
 }: {
   text: string;
   compact?: boolean;
   className?: string;
   maxFontSize?: number;
+  backgroundImageUrl?: string;
 }) {
-  return <AutoFitSlideText className={className} compact={compact} maxFontSize={maxFontSize} text={text} />;
+  return <AutoFitSlideText backgroundImageUrl={backgroundImageUrl} className={className} compact={compact} maxFontSize={maxFontSize} text={text} />;
 }
 
 function DeferredMiniSlideImage({ src }: { src: string }) {
@@ -533,7 +535,7 @@ function renderMiniSlide(
           <strong>{slide.title}</strong>
         </div>
       ) : (
-        <SlideTextBlock compact maxFontSize={maxFontSize} text={slide.text} />
+        <SlideTextBlock backgroundImageUrl={slide.textBackgroundImageUrl} compact maxFontSize={maxFontSize} text={slide.text} />
       )}
     </div>
   );
@@ -742,6 +744,7 @@ export function PresentationView({
   const [railDropTarget, setRailDropTarget] = useState<{ id: string; placement: RailPlacement } | null>(null);
   const [railReordering, setRailReordering] = useState(false);
   const [searchOverlayOpen, setSearchOverlayOpen] = useState(false);
+  const [searchServicePlacement, setSearchServicePlacement] = useState(false);
   const [groupInsertIndex, setGroupInsertIndex] = useState<number | null>(null);
   const [newTemplateName, setNewTemplateName] = useState("");
   const [sectionTemplateKey, setSectionTemplateKey] = useState("");
@@ -896,41 +899,7 @@ export function PresentationView({
   const welcomeLead = welcomeLeadSeconds((plan?.items?.length ? plan.items : currentPlanType?.default_outline) ?? []);
   const pendingServiceType = planTypes.find((type) => type.id === pendingServiceTypeId && type.active) ?? null;
   const effectivePlanItems = useMemo(
-    () => {
-      const mergedItems = mergeWorshipSetIntoService(plan?.items ?? [], worshipSetPlan?.items ?? []);
-      const worshipSongIds = new Set(
-        (worshipSetPlan?.items ?? [])
-          .filter((item) => item.item_type === "song" && item.song_id)
-          .map((item) => item.id),
-      );
-      if (!worshipSongIds.size || !plan) return mergedItems;
-      const firstWorshipIndex = mergedItems.findIndex((item) => worshipSongIds.has(item.id));
-      if (firstWorshipIndex < 0) return mergedItems;
-      const storedAnchor = (plan.items ?? []).find((item) => item.item_type === WORSHIP_SET_ANCHOR_ITEM_TYPE);
-      const anchor: PlanItem = storedAnchor ?? {
-        id: "__worship_anchor__",
-        plan_id: plan.id,
-        song_id: null,
-        item_type: WORSHIP_SET_ANCHOR_ITEM_TYPE,
-        sequence: mergedItems[firstWorshipIndex]?.sequence ?? "30.00",
-        title: "Worship",
-        comment: null,
-        key_signature: null,
-        teacher_notes: null,
-        files: [],
-      };
-      const withoutWorshipSongs = mergedItems.filter((item) => !worshipSongIds.has(item.id));
-      const insertionIndex = mergedItems.slice(0, firstWorshipIndex).filter((item) => !worshipSongIds.has(item.id)).length;
-      const groupedSongs = mergedItems
-        .filter((item) => worshipSongIds.has(item.id))
-        .map((item) => ({ ...item, parent_item_id: anchor.id }));
-      return [
-        ...withoutWorshipSongs.slice(0, insertionIndex),
-        anchor,
-        ...groupedSongs,
-        ...withoutWorshipSongs.slice(insertionIndex),
-      ];
-    },
+    () => presentationItemsForService(plan?.items ?? [], worshipSetPlan?.items ?? []),
     [plan?.items, worshipSetPlan?.items],
   );
   const serviceStartSectionId = (() => {
@@ -1121,10 +1090,6 @@ export function PresentationView({
   }
 
   async function openPlanItemEditor(item: PlanItem, sectionItem?: PlanItem | null) {
-    if (item.song_id) {
-      openSongEditor(item.song_id);
-      return;
-    }
     if (!INLINE_EDIT_ITEM_TYPES.has(item.item_type)) return;
     setFillerMediaEditorLoading(true);
     setLoadedFillerMediaFileIds(new Set());
@@ -1451,7 +1416,7 @@ export function PresentationView({
       setPlan(targetPlan);
       setWorshipSetPlan(nextWorshipSetPlan);
       setEmptyServiceDate(targetPlan ? "" : defaultServiceDate);
-      const nextEffectiveItems = mergeWorshipSetIntoService(targetPlan?.items ?? [], nextWorshipSetPlan?.items ?? []);
+      const nextEffectiveItems = presentationItemsForService(targetPlan?.items ?? [], nextWorshipSetPlan?.items ?? []);
       const nextSlides = buildPresentationSlides(nextEffectiveItems, nextSongs, renderedSlidesByFileId);
       const remotePreservedState = liveState
         ? {
@@ -2691,7 +2656,7 @@ export function PresentationView({
 
   function sequenceForSearchInsert(afterIndex: number) {
     if (!searchParentItemId) return sequenceForInsert(afterIndex);
-    const siblings = (plan?.items ?? [])
+    const siblings = effectivePlanItems
       .filter((item) => item.parent_item_id === searchParentItemId)
       .sort((left, right) => Number(left.sequence) - Number(right.sequence));
     return sequenceForInsertInItems(siblings, searchParentInsertIndex ?? siblings.length - 1);
@@ -2821,7 +2786,7 @@ export function PresentationView({
       .filter((item) => item.item_type === "song" && item.song_id)
       .sort((first, second) => (Number.parseFloat(first.sequence) || 0) - (Number.parseFloat(second.sequence) || 0));
     if (searchParentItemId && searchParentInsertIndex !== null) {
-      return sequenceForInsertInItems(orderedItems, searchParentInsertIndex);
+      return sequenceForSearchInsert(afterIndex);
     }
     const section = sections[afterIndex] ?? null;
 
@@ -2951,13 +2916,14 @@ export function PresentationView({
   function openSearchOverlay(
     afterIndex = activeSectionInsertIndex(),
     mode: SearchOverlayMode = "bible",
-    options?: { deckTargetPlanItemId?: string; parentInsertIndex?: number; parentItemId?: string; selectInserted?: boolean },
+    options?: { deckTargetPlanItemId?: string; parentInsertIndex?: number; parentItemId?: string | null; selectInserted?: boolean },
   ) {
     if (!canAddPlanItem) {
       setMessage("You can present this plan, but your role cannot add items to the running order.");
       return;
     }
-    const target = options?.parentItemId ? options : sectionSearchTarget(afterIndex);
+    const target = options && "parentItemId" in options ? options : sectionSearchTarget(afterIndex);
+    setSearchServicePlacement(Boolean(options && "parentItemId" in options && options.parentItemId === null));
     setSearchInsertIndex(afterIndex);
     setDeckTargetPlanItemId(options?.deckTargetPlanItemId ?? null);
     setSearchParentItemId(target?.parentItemId ?? null);
@@ -3086,9 +3052,10 @@ export function PresentationView({
     }
 
     const parent = searchParentItemId ? sectionPlanItem(searchParentItemId) : null;
-    if (parent && parent.item_type !== WORSHIP_SET_ANCHOR_ITEM_TYPE) {
+    if (searchServicePlacement || (parent && parent.item_type !== WORSHIP_SET_ANCHOR_ITEM_TYPE)) {
       const createdItem = await createPlanItem(plan.id, {
-        parent_item_id: parent.id,
+        parent_item_id: parent?.id ?? null,
+        presentation_options: { service_placement: true },
         item_type: "song",
         sequence: sequenceForSearchInsert(afterIndex),
         title: song?.title ?? fallbackTitle ?? "Song",
@@ -4965,6 +4932,7 @@ export function PresentationView({
                 </div>
               ) : (
                 <SlideTextBlock
+                  backgroundImageUrl={liveSlide?.textBackgroundImageUrl}
                   className={liveSlide?.slideKind === "title" ? "is-title-slide" : undefined}
                   maxFontSize={liveTextFontCap}
                   text={liveSlide?.text ?? "No live slide selected"}
@@ -5302,7 +5270,7 @@ export function PresentationView({
                         {sectionRetainedExpanded ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}
                       </button>
                     ) : null}
-                    {canEditSectionSong ? (
+                    {canEditSectionSong && !canEditPlan ? (
                       <button
                         aria-label={`Edit song ${section.title}`}
                         className="section-icon-button section-edit-button"
@@ -5624,6 +5592,7 @@ export function PresentationView({
                                   type="button"
                                 >{itemAudioPlaying ? <Pause size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}</button> : <button aria-label={`Edit ${item.title}`} className="section-icon-button" title="Item settings" onClick={() => void openPlanItemEditor(item, sectionItem)} type="button"><Pencil size={14} /></button>}
                                 {canEditPlan ? <>
+                                  {item.song_id ? <button aria-label={`Settings for ${item.title}`} className="section-icon-button" title="Item settings" onClick={() => void openPlanItemEditor(item, sectionItem)} type="button"><Pencil size={14} /></button> : null}
                                   {railDragHandle(item.id, item.title)}
                                   <button aria-label={`Move ${item.title} up`} className="section-icon-button" disabled={itemIndex === 0} onClick={() => void moveSection(item.id, -1)} title="Move item up" type="button"><ChevronUp size={15} /></button>
                                   <button aria-label={`Move ${item.title} down`} className="section-icon-button" disabled={itemIndex === groupItems.length - 1} onClick={() => void moveSection(item.id, 1)} title="Move item down" type="button"><ChevronDown size={15} /></button>
@@ -5748,7 +5717,11 @@ export function PresentationView({
       {groupInsertIndex !== null ? (
         <div className="app-dialog-backdrop" role="presentation">
           <form aria-label="Add section" aria-modal="true" role="dialog" className="app-dialog compact-template-dialog" onSubmit={(event) => { event.preventDefault(); void addOutlineGroup(); }}>
-            <h2>Add section</h2>
+            <h2>Add to running order</h2>
+            <div className="action-row">
+              <button className="text-button" type="button" onClick={() => { const index = groupInsertIndex; setGroupInsertIndex(null); openSearchOverlay(index, "songs", { parentItemId: null }); }}>Add song</button>
+              <button className="text-button" type="button" onClick={() => { const index = groupInsertIndex; setGroupInsertIndex(null); openSearchOverlay(index, "bible", { parentItemId: null }); }}>Add Scripture reading</button>
+            </div>
             <label>Section template<select disabled={addingSection} value={sectionTemplateKey} onChange={(event) => {
               setSectionTemplateKey(event.target.value);
               const source = sectionTemplates.find((entry) => entry.key === event.target.value);
@@ -6219,6 +6192,7 @@ export function PresentationView({
                 <span>Item name</span>
                 <input disabled={fillerMediaBusy} onChange={(event) => setItemEditDraft((current) => ({ ...current, title: event.target.value }))} value={itemEditDraft.title} />
               </label>
+              {fillerMediaPlanItem.song_id ? <button className="text-button" type="button" onClick={() => openSongEditor(fillerMediaPlanItem.song_id!)}>Edit song lyrics</button> : null}
               {fillerMediaPlanItem.item_type === "announcements" ? <label className="wide-field"><span>Announcement text <small>(optional)</small></span><textarea disabled={fillerMediaBusy} onChange={(event) => setItemEditDraft((current) => ({ ...current, comment: event.target.value }))} rows={3} value={itemEditDraft.comment} /></label> : null}
             </div>
             <details className="item-editor-fieldset item-editor-disclosure" open={itemEditorSection === "playback"}>
@@ -6291,8 +6265,8 @@ export function PresentationView({
               </div>
             </details> : null}
             <details className="item-editor-fieldset item-editor-disclosure" open={itemEditorSection === "media"}>
-            <summary onClick={(event) => { event.preventDefault(); setItemEditorSection((current) => current === "media" ? null : "media"); }}>Images and montage</summary>
-            <p>Add one image to replace the default slide background, or add several to rotate them as a montage.</p>
+            <summary onClick={(event) => { event.preventDefault(); setItemEditorSection((current) => current === "media" ? null : "media"); }}>Images and backgrounds</summary>
+            <p>Songs and Scripture readings use the first image as a background behind the text. A section image applies to all its songs and readings; an item image overrides it. Other items show images as slides or a montage.</p>
             {canAttachDeck ? <label className="pre-service-upload-control">
               Add images
               <input
@@ -6340,7 +6314,7 @@ export function PresentationView({
                 </article>
               ))}
               {!fillerMediaImageFiles.length ? (
-                <p className="empty-state">The standard LCF background is currently used.</p>
+                <p className="empty-state">No item image. Songs and readings inherit their section background or use the selected theme.</p>
               ) : null}
               {!fillerMediaEditorReady ? <p className="search-empty">Loading attached image previews…</p> : null}
             </div>

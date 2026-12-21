@@ -41,7 +41,7 @@ import {
 } from "../presentation";
 import { isBroadcastStartingSoon } from "../broadcastTiming";
 import { isFirefoxDevice, isMobileOrTabletDevice } from "../presentationDevice";
-import { isWorshipSetPlan, matchingWorshipSetForService, mergeWorshipSetIntoService } from "../worshipSets";
+import { isWorshipSetPlan, matchingWorshipSetForService, presentationItemsForService } from "../worshipSets";
 import { AutoFitSlideText } from "./AutoFitSlideText";
 import { CountdownSlide } from "./CountdownSlide";
 import { PreServiceSlide, serviceScheduleForPlan } from "./PreServiceSlide";
@@ -144,7 +144,7 @@ export function ServiceBroadcastView({ canControl = false, onOpenSettings }: { c
   const viewerSessionIdRef = useRef<string | null>(null);
 
   const slides = useMemo(
-    () => buildPresentationSlides(mergeWorshipSetIntoService(plan?.items ?? [], worshipSetPlan?.items ?? []), songs, renderedSlidesByFileId),
+    () => buildPresentationSlides(presentationItemsForService(plan?.items ?? [], worshipSetPlan?.items ?? []), songs, renderedSlidesByFileId),
     [plan, worshipSetPlan, renderedSlidesByFileId, songs],
   );
   // Blanking is a visual overlay, not the end of the underlying live slide.
@@ -406,7 +406,7 @@ export function ServiceBroadcastView({ canControl = false, onOpenSettings }: { c
   }, [settings.camera_cycle_seconds, settings.camera_sources.length]);
 
   useEffect(() => {
-    const deckFiles = mergeWorshipSetIntoService(plan?.items ?? [], worshipSetPlan?.items ?? []).flatMap((item) =>
+    const deckFiles = presentationItemsForService(plan?.items ?? [], worshipSetPlan?.items ?? []).flatMap((item) =>
       item.item_type === "video"
         ? []
         : (item.files ?? []).filter(
@@ -501,6 +501,7 @@ export function ServiceBroadcastView({ canControl = false, onOpenSettings }: { c
               <div className="presentation-stage service-broadcast-presentation-stage">
                 {liveSlide.slideKind !== "title" && liveSlide.sectionTitle ? <div className="stage-title">{liveSlide.sectionTitle}</div> : null}
                 <AutoFitSlideText
+                  backgroundImageUrl={liveSlide?.textBackgroundImageUrl}
                   className={liveSlide.slideKind === "title" ? "is-title-slide" : undefined}
                   text={liveSlide.text}
                   maxFontSize={textFontCap}

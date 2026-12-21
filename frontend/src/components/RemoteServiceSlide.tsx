@@ -21,7 +21,7 @@ export function RemoteServiceSlide({ token, cue }: { token: string; cue: GuestSt
   }, [itemId, token, cue?.blanked]);
   const slides = useMemo(() => content ? buildPresentationSlides([content.item], content.songs, content.rendered) : [], [content]);
   const slide = slides[Math.max(0, (cue?.slide || 1) - 1)] || null;
-  const imageUrl = slide?.imageUrl || slide?.backgroundImageUrl;
+  const imageUrl = slide?.imageUrl || slide?.backgroundImageUrl || slide?.textBackgroundImageUrl;
   useEffect(() => {
     let cancelled = false;
     let blobUrl: string | null = null;
@@ -41,9 +41,9 @@ export function RemoteServiceSlide({ token, cue }: { token: string; cue: GuestSt
   }, [imageUrl, token]);
   return <section aria-label="Current church slide"><h2>Current church slide</h2>
     <div className="remote-service-slide stage-theme-dark">
-      {cue?.blanked ? <p>Church screen is blanked</p> : image ? <ScaledSlideImage alt={slide?.title || "Church slide"} src={image} fitMode={slide?.fitMode} />
+      {cue?.blanked ? <p>Church screen is blanked</p> : image && !slide?.textBackgroundImageUrl ? <ScaledSlideImage alt={slide?.title || "Church slide"} src={image} fitMode={slide?.fitMode} />
         : slide?.videoUrl ? <p>{slide.title} — media playing at church</p>
-        : slide ? <AutoFitSlideText text={slide.text || slide.title} maxFontSize={suggestedSlideFontCap(slide)} />
+        : slide ? <AutoFitSlideText backgroundImageUrl={slide.textBackgroundImageUrl ? image ?? undefined : undefined} text={slide.text || slide.title} maxFontSize={suggestedSlideFontCap(slide)} />
         : <p>{error || (cue ? "Loading church slide…" : "Waiting for the church presentation")}</p>}
     </div>
     {cue && <p>{cue.title} · Slide {cue.slide}</p>}

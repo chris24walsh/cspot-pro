@@ -134,3 +134,26 @@ export function mergeWorshipSetIntoService(serviceItems: PlanItem[], worshipSetI
 
   return [...serviceBeforeWorship, ...mergedSongs, ...serviceAfterWorship];
 }
+
+
+// Keep every presentation surface on the same section and child ordering.
+export function presentationItemsForService(serviceItems: PlanItem[], worshipSetItems: PlanItem[]) {
+  const merged = mergeWorshipSetIntoService(serviceItems, worshipSetItems);
+  const songs = worshipSongItems(worshipSetItems);
+  if (!songs.length) return merged;
+  const songIds = new Set(songs.map((item) => item.id));
+  const firstSongIndex = merged.findIndex((item) => songIds.has(item.id));
+  const anchor = serviceItems.find((item) => item.item_type === WORSHIP_SET_ANCHOR_ITEM_TYPE) ?? {
+    id: "__worship_anchor__", plan_id: serviceItems[0]?.plan_id ?? songs[0].plan_id,
+    song_id: null, item_type: WORSHIP_SET_ANCHOR_ITEM_TYPE,
+    sequence: merged[firstSongIndex]?.sequence ?? "30.00", title: "Worship",
+    comment: null, key_signature: null, teacher_notes: null, files: [],
+  };
+  const others = merged.filter((item) => !songIds.has(item.id));
+  const insertionIndex = merged.slice(0, firstSongIndex).filter((item) => !songIds.has(item.id)).length;
+  return [
+    ...others.slice(0, insertionIndex), anchor,
+    ...songs.map((item) => ({ ...item, parent_item_id: anchor.id })),
+    ...others.slice(insertionIndex),
+  ];
+}

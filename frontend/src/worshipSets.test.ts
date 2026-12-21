@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { PlanDetail, PlanItem, PlanSummary } from "./api";
-import { WORSHIP_SET_ANCHOR_ITEM_TYPE, combinedPlanningItemCount, dateKey, explicitPlanningItemCount, isPlanEditingLocked, matchingWorshipSetForService, mergeWorshipSetIntoService, preferredServicePlanId, preferredWorshipSetPlanId } from "./worshipSets";
+import { WORSHIP_SET_ANCHOR_ITEM_TYPE, combinedPlanningItemCount, dateKey, explicitPlanningItemCount, isPlanEditingLocked, matchingWorshipSetForService, mergeWorshipSetIntoService, presentationItemsForService, preferredServicePlanId, preferredWorshipSetPlanId } from "./worshipSets";
 
 function item(id: string, sequence: string, itemType: string, songId: string | null = null): PlanItem {
   return {
@@ -169,4 +169,14 @@ it("keeps songs moved out of Worship at the service level", () => {
   const moved = { ...item("moved", "60", "song", "song-1"), presentation_options: { service_placement: true } };
   const merged = mergeWorshipSetIntoService([moved], [item("remaining", "10", "song", "song-2")]);
   expect(merged.find((entry) => entry.id === moved.id)).toEqual(moved);
+});
+
+
+it("uses stored worship ordering to interleave readings and inherit section backgrounds on every output", () => {
+  const anchor = { ...item("worship", "30", "worship_set"), files: [{ id: "link", file_id: "background", content_type: "image/jpeg", display_name: "Background", sort_order: 0 }] };
+  const reading = { ...item("reading", "15", "reading"), parent_item_id: anchor.id, comment: "Glory to God" };
+  const service = [anchor, reading, item("sermon", "40", "sermon")];
+  const result = presentationItemsForService(service, [item("carol-1", "10", "song", "s1"), item("carol-2", "20", "song", "s2")]);
+  expect(result.filter((entry) => entry.parent_item_id === anchor.id).sort((a, b) => Number(a.sequence) - Number(b.sequence)).map((entry) => entry.id)).toEqual(["carol-1", "reading", "carol-2"]);
+  expect(result.find((entry) => entry.id === "worship")?.files).toEqual(anchor.files);
 });

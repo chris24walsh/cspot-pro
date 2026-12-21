@@ -1140,3 +1140,11 @@ scroll to enabled channels. Toggling Auto for the same scene retains adjustments
 Headphone monitoring persists across Mixer, Worship Live, and Service view,
 yielding to audible local playback. Main-mix listening requires a captured Main LR
 feed, selected under **Listen → Feeds**. See [Mixer operation](docs/xr18-mixer.md).
+
+In Present, use a section-rail **+** and choose **Add Scripture reading** or
+**Add song** to place an item anywhere in the service, including either side of
+a sermon. Within a section, use the item **+** and the Bible search tab to
+interleave readings and carols. Open an item's settings and **Images and
+backgrounds** to upload its background. Songs and passage text remain visible
+above the image. A section's first image supplies the background for its songs
+and readings unless an individual item has its own image.

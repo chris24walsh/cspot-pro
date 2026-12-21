@@ -14613,3 +14613,20 @@ button.musician-page {
 
 .chord-voice-alternative { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px; font-size: 11px; }
 .musician-slot-editor:has(.chord-voice-alternative) { flex-wrap: wrap; gap: 2px; max-width: min(80vw, 360px); }
+
+.fit-slide-box.has-text-background {
+  position: relative;
+  isolation: isolate;
+}
+.text-slide-background {
+  position: absolute;
+  inset: 0;
+  background-position: center;
+  background-size: cover;
+  pointer-events: none;
+  z-index: -1;
+}
+.fit-slide-box.has-text-background > pre {
+  color: #fffdf5;
+  text-shadow: 0 2px 5px #000;
+}

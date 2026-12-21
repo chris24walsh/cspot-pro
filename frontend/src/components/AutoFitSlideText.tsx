@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 type AutoFitSlideTextProps = {
   text: string;
+  backgroundImageUrl?: string;
   compact?: boolean;
   className?: string;
   fixedSize?: boolean;
@@ -11,6 +12,7 @@ type AutoFitSlideTextProps = {
 
 export function AutoFitSlideText({
   text,
+  backgroundImageUrl,
   compact = false,
   className = "",
   fixedSize = false,
@@ -120,7 +122,8 @@ export function AutoFitSlideText({
   }, [compact, fixedSize, maxFontSize, text]);
 
   return (
-    <div className={`fit-slide-box ${compact ? "fit-slide-box-compact" : "fit-slide-box-live"}`} ref={frameRef}>
+    <div className={`fit-slide-box ${compact ? "fit-slide-box-compact" : "fit-slide-box-live"} ${backgroundImageUrl ? "has-text-background" : ""}`} ref={frameRef}>
+      {backgroundImageUrl ? <div aria-hidden="true" className="text-slide-background" style={{ backgroundImage: `linear-gradient(#0006, #0006), url(${JSON.stringify(backgroundImageUrl)})` }} /> : null}
       <pre
         className={`fit-slide-text ${compact ? "fit-slide-text-compact" : "fit-slide-text-live"} ${className}`.trim()}
         ref={textRef}

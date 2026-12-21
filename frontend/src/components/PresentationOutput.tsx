@@ -31,7 +31,7 @@ import {
   type PresentationLiveState,
   type PresentationSlide,
 } from "../presentation";
-import { isWorshipSetPlan, matchingWorshipSetForService, mergeWorshipSetIntoService } from "../worshipSets";
+import { isWorshipSetPlan, matchingWorshipSetForService, presentationItemsForService } from "../worshipSets";
 import { AutoFitSlideText } from "./AutoFitSlideText";
 import { CountdownSlide } from "./CountdownSlide";
 import { PreServiceSlide, serviceScheduleForPlan } from "./PreServiceSlide";
@@ -148,7 +148,7 @@ export function PresentationOutput({ mediaOutput = false, networkDisplay = false
   const lastVideoActionRef = useRef<number | null>(null);
 
   const slides = useMemo(
-    () => buildPresentationSlides(mergeWorshipSetIntoService(plan?.items ?? [], worshipSetPlan?.items ?? []), songs, renderedSlidesByFileId),
+    () => buildPresentationSlides(presentationItemsForService(plan?.items ?? [], worshipSetPlan?.items ?? []), songs, renderedSlidesByFileId),
     [plan, worshipSetPlan, songs, renderedSlidesByFileId],
   );
   const resolvedIndex = resolveLiveIndex(slides, liveState);
@@ -844,6 +844,7 @@ export function PresentationOutput({ mediaOutput = false, networkDisplay = false
         ) : (
           <>
             <AutoFitSlideText
+                  backgroundImageUrl={liveSlide?.textBackgroundImageUrl}
               className={liveSlide?.slideKind === "title" ? "is-title-slide" : undefined}
               maxFontSize={liveTextFontCap}
               text={liveSlide?.text ?? (mediaOutput ? "Waiting for remote media playback" : networkDisplay ? "Waiting for the presenter to start TV output" : "Waiting for slideshow")}

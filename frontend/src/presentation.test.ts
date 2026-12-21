@@ -43,6 +43,29 @@ function song(overrides: Partial<Song>): Song {
 }
 
 describe("presentation slide derivation", () => {
+  it("keeps alternating songs, readings and a sermon in service order with inherited and individual backgrounds", () => {
+    const image = (id: string) => ({ id, file_id: id, display_name: `${id}.jpg`, content_type: "image/jpeg", sort_order: 0 });
+    const items = [
+      planItem({ id: "carols", title: "Carols and readings", files: [image("section-bg")] }),
+      planItem({ id: "carol-1", parent_item_id: "carols", item_type: "song", song_id: "song-1", sequence: "10" }),
+      planItem({ id: "reading-1", parent_item_id: "carols", item_type: "reading", comment: "The people walking in darkness…", sequence: "15", files: [image("reading-bg")] }),
+      planItem({ id: "carol-2", parent_item_id: "carols", item_type: "song", song_id: "song-1", sequence: "20", files: [image("song-bg")] }),
+      planItem({ id: "sermon", item_type: "sermon", sequence: "30" }),
+      planItem({ id: "reading-2", item_type: "reading", comment: "Glory to God", sequence: "40" }),
+    ];
+    const sections = buildPresentationSections(items, [song({ lyrics: "[Verse 1]\nO come all ye faithful" })]);
+    expect(sections.map((section) => section.id)).toEqual(["carols", "sermon", "reading-2"]);
+    expect([...new Set(sections[0].slides.map((slide) => slide.planItemId))]).toEqual(["carol-1", "reading-1", "carol-2"]);
+    for (const slide of sections[0].slides) {
+      const imageId = slide.planItemId === "carol-1" ? "section-bg" : slide.planItemId === "reading-1" ? "reading-bg" : "song-bg";
+      expect(slide.textBackgroundImageUrl).toContain(imageId);
+      expect(slide.imageUrl).toBeUndefined();
+      expect(slide.montageImageUrls).toBeUndefined();
+      expect(slide.text).toBeTruthy();
+    }
+    expect(sections[2].slides[0].textBackgroundImageUrl).toBeUndefined();
+  });
+
   it("applies type-specific presentation options and structured announcement details", () => {
     const [slide] = buildPresentationSlides([planItem({
       item_type: "announcements",

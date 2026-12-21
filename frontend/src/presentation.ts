@@ -35,6 +35,7 @@ export interface PresentationSlide {
   title: string;
   text: string;
   backgroundImageUrl?: string;
+  textBackgroundImageUrl?: string;
   countdownSeconds?: number;
   montageImageUrls?: string[];
   montageRandom?: boolean;
@@ -442,6 +443,10 @@ function buildIndividualPresentationSections(
       dwellSeconds: options.dwell_seconds,
       displayTargets: options.display_targets,
     };
+    const parent = items.find((candidate) => candidate.id === item.parent_item_id);
+    const backgroundFile = [...(item.files ?? []), ...(parent?.files ?? [])]
+      .find((file) => file.content_type?.startsWith("image/"));
+    const textBackgroundImageUrl = backgroundFile ? storedFileDownloadUrl(backgroundFile.file_id) : undefined;
     const fillerImageUrls = (item.files ?? [])
       .filter((file) => file.content_type?.startsWith("image/"))
       .map((file) => storedFileDownloadUrl(file.file_id));
@@ -599,10 +604,11 @@ function buildIndividualPresentationSections(
             youtubeAudioUrl: youtubeAudioId ? youtubeEmbedUrl(youtubeAudioId) : undefined,
           };
         });
-        return { ...sectionBase, slides: [titleSlide, ...slides] };
+        return { ...sectionBase, slides: [titleSlide, ...slides].map((slide) => ({ ...slide, textBackgroundImageUrl })) };
       }
     }
 
+    const readingWithText = normalizedItemType === "reading" && Boolean(item.comment?.trim());
     const announcementText = normalizedItemType === "announcements"
       ? [item.comment, options.announcement_date, options.announcement_location, options.announcement_contact, options.announcement_url].filter(Boolean).join("\n")
       : null;
@@ -616,8 +622,9 @@ function buildIndividualPresentationSections(
       backgroundImageUrl: !fillerImageUrls.length && !hasSectionContent && !["seating", "countdown"].includes(normalizedItemType)
           ? LCF_BACKGROUND_URL
           : undefined,
-      imageUrl: fillerImageUrls.length === 1 ? fillerImageUrls[0] : undefined,
-      montageImageUrls: fillerImageUrls.length > 1 ? fillerImageUrls : undefined,
+      textBackgroundImageUrl: readingWithText ? textBackgroundImageUrl : undefined,
+      imageUrl: !readingWithText && fillerImageUrls.length === 1 ? fillerImageUrls[0] : undefined,
+      montageImageUrls: !readingWithText && fillerImageUrls.length > 1 ? fillerImageUrls : undefined,
       montageRandom: item.montage_random,
       countdownSeconds: ["seating", "countdown"].includes(normalizedItemType) ? 300 : undefined,
       itemType: item.item_type,

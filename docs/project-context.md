@@ -1122,3 +1122,10 @@ Headphone monitoring continues across app workspaces and yields to audible
 service media and local music playback. Silent lyric timing does not interrupt it.
 Each device can select configured Livestream/Main mix capture feeds. Main LR
 requires a real audio capture; OSC carries no audio.
+
+- Seasonal services can interleave songs and Scripture readings, with a separate
+  sermon anywhere in the running order. Rail insertion offers direct song and
+  reading choices. Explicit service song placement is independent of the shared
+  worship set.
+- Songs and Scripture passages support service-specific background images via
+  item settings, inheriting a section image unless overridden on the item.

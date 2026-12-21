@@ -73,3 +73,8 @@ configuration for travelling speakers. See [remote contributions](remote-contrib
 Teachers can also publish their own camera/mic directly inside the Service
 workspace, without invitation links or broadcast-control permissions. This is a
 new account-owned contribution workflow; going on air still requires an operator.
+
+Songs and Scripture readings can be interspersed in a service section or placed
+as separate running-order entries around a sermon. Attached item images now act
+as text backgrounds for songs and passages; a section image is inherited unless
+overridden per item. Imported sermon/deck slides retain their original rendering.
