@@ -1170,3 +1170,13 @@ Pre-service: separate output routing must be configured manually, rather than
 by changing send levels during a scene. A channel is unmuted when either enabled
 output needs it; channel mute affects all outputs. This supersedes earlier
 descriptions of scene level recall or separate pre-service scene routing.
+
+In Worship view, choose **Add section** to create Opening worship, Closing
+worship, or other named sections. Select a section before adding songs, drag
+songs between sections, or use each song's section selector. Choose **Outside
+sections** to take a song out; song arrows reorder within its current section.
+Section arrows reorder the worship sections while retaining their service slots.
+In Present, position the named sections around the Sermon section as needed.
+Worship Live hands off at the sermon and keeps Sync enabled so musicians follow
+when the presenter enters the next worship section; starting it early requires
+an explicit **Start [section]** action.

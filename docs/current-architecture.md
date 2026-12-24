@@ -561,6 +561,8 @@ Open time, Sermon and Announcements support styled static/countdown overlays;
 their overlay font scale is stored per item as a percentage (25–200%). Countdown
 overlays can use a duration or a clock time on the service date. The live
 presentation position retains duration countdown start times across outputs.
+Worship sections can contain songs, readings and image items; a child image is
+not a worship section, including older images stored with the section type.
 Welcome montage keeps its original start and advance deadline when revisited.
 Entering the final Welcome countdown starts its duration again, capped by the
 montage's original countdown deadline; updating the same slide's display state
@@ -2013,3 +2015,22 @@ Pre-service: separate output routing must be configured manually, rather than
 by changing send levels during a scene. A channel is unmuted when either enabled
 output needs it; channel mute affects all outputs. This supersedes earlier
 descriptions of scene level recall or separate pre-service scene routing.
+
+Worship sets can own multiple top-level `worship_set` items, with songs linked
+through the existing `parent_item_id`. Flat legacy songs remain outside named
+sections. Creating a section persists a corresponding top-level service item
+whose `presentation_options.worship_section_id` points to the source section.
+The first named section defaults before the sermon, later sections after it.
+Renaming preserves service placement; explicit section reordering swaps existing
+worship slots while leaving sermon and other service positions intact.
+
+`presentationItemsForService` maps source children beneath their service
+placements, retaining item IDs, images and service-owned readings. Present can
+move placements independently around a sermon. Worship Live derives its order
+from those placements and inserts handoff cues across non-worship sections.
+Intermediate handoffs retain coupling and pause normal Next navigation; the
+presenter's next worship selection resumes musician following. A separate Start
+section action explicitly overrides the wait. Unsynced rehearsal stays local.
+Song movement uses the existing validated move endpoint, retaining files/notes;
+song history snapshots now include section ownership. No database migration is
+needed.

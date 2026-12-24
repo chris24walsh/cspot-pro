@@ -121,6 +121,7 @@ export interface BibleReadingOptions {
 
 export interface PresentationOptions {
   bible_reading?: BibleReadingOptions;
+  worship_section_id?: string;
   service_placement?: boolean;
   template_id?: string;
   scheduled_start?: string;

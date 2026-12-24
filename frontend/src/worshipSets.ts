@@ -102,14 +102,14 @@ export function mergeWorshipSetIntoService(serviceItems: PlanItem[], worshipSetI
 
   const sortedServiceItems = sortedItems(serviceItems);
   const anchorSequence = sortedServiceItems
-    .filter((item) => item.item_type === WORSHIP_SET_ANCHOR_ITEM_TYPE)
+    .filter((item) => item.item_type === WORSHIP_SET_ANCHOR_ITEM_TYPE && !item.parent_item_id)
     .map((item) => Number.parseFloat(item.sequence))
     .find((sequence) => Number.isFinite(sequence));
   const firstServiceSongSequence = sortedServiceItems
     .filter((item) => item.item_type === "song" && !item.parent_item_id)
     .map((item) => Number.parseFloat(item.sequence))
     .find((sequence) => Number.isFinite(sequence));
-  const serviceWithoutSongs = sortedServiceItems.filter((item) => (item.item_type !== "song" || Boolean(item.parent_item_id) || item.presentation_options?.service_placement === true) && item.item_type !== WORSHIP_SET_ANCHOR_ITEM_TYPE);
+  const serviceWithoutSongs = sortedServiceItems.filter((item) => (item.item_type !== "song" || Boolean(item.parent_item_id) || item.presentation_options?.service_placement === true) && (item.item_type !== WORSHIP_SET_ANCHOR_ITEM_TYPE || Boolean(item.parent_item_id)));
   const welcomeIndex = serviceWithoutSongs.findIndex((item) => ["welcome", "opening"].includes(normalized(item.item_type)));
   const welcomeSequence = welcomeIndex >= 0
     ? Number.parseFloat(serviceWithoutSongs[welcomeIndex]?.sequence ?? "")
@@ -139,12 +139,39 @@ export function mergeWorshipSetIntoService(serviceItems: PlanItem[], worshipSetI
 
 // Keep every presentation surface on the same section and child ordering.
 export function presentationItemsForService(serviceItems: PlanItem[], worshipSetItems: PlanItem[]) {
+  const sourceSections = worshipSetItems.filter(item => item.item_type === WORSHIP_SET_ANCHOR_ITEM_TYPE && !item.parent_item_id);
+  if (!sourceSections.length) return legacyPresentationItems(serviceItems, worshipSetItems);
+  const sourceIds = new Set(sourceSections.map(item => item.id));
+  const sourceChildren = worshipSetItems.filter(item => item.parent_item_id && sourceIds.has(item.parent_item_id));
+  const unassigned = worshipSetItems.filter(item => !item.parent_item_id && item.item_type !== WORSHIP_SET_ANCHOR_ITEM_TYPE);
+  const linkedRoots = serviceItems.filter(item => !item.parent_item_id && item.presentation_options?.worship_section_id);
+  const legacyItems = serviceItems.filter(item => !item.presentation_options?.worship_section_id);
+  let result = legacyPresentationItems(legacyItems, unassigned);
+  // Empty legacy anchors are unnecessary once the set has named sections.
+  if (!unassigned.some(item => item.song_id)) {
+    result = result.filter(item => item.item_type !== WORSHIP_SET_ANCHOR_ITEM_TYPE || item.parent_item_id || item.comment?.trim() || item.files?.length || result.some(child => child.parent_item_id === item.id));
+  }
+  for (const source of sourceSections.sort((a, b) => Number(a.sequence) - Number(b.sequence))) {
+    const stored = linkedRoots.find(item => item.presentation_options?.worship_section_id === source.id);
+    const last = Math.max(20, ...result.filter(item => !item.parent_item_id && ["sermon", "worship_set"].includes(item.item_type)).map(item => Number(item.sequence)));
+    const root = stored ?? { ...source, sequence: (last + 1).toFixed(2), presentation_options: { ...source.presentation_options, worship_section_id: source.id } };
+    result = result.filter(item => item.id !== root.id);
+    result.push({ ...root, title: source.title, files: root.files?.length ? root.files : source.files, presentation_options: { ...source.presentation_options, ...root.presentation_options } });
+    result.push(...sourceChildren.filter(item => item.parent_item_id === source.id).map(item => ({ ...item, parent_item_id: root.id })));
+  }
+  // Keep service-owned children (readings/images) attached to their placements.
+  const presentIds = new Set(result.map(item => item.id));
+  result.push(...serviceItems.filter(item => item.parent_item_id && !presentIds.has(item.id)));
+  return sortedItems(result);
+}
+
+function legacyPresentationItems(serviceItems: PlanItem[], worshipSetItems: PlanItem[]) {
   const merged = mergeWorshipSetIntoService(serviceItems, worshipSetItems);
   const songs = worshipSongItems(worshipSetItems);
   if (!songs.length) return merged;
   const songIds = new Set(songs.map((item) => item.id));
   const firstSongIndex = merged.findIndex((item) => songIds.has(item.id));
-  const anchor = serviceItems.find((item) => item.item_type === WORSHIP_SET_ANCHOR_ITEM_TYPE) ?? {
+  const anchor = serviceItems.find((item) => item.item_type === WORSHIP_SET_ANCHOR_ITEM_TYPE && !item.parent_item_id) ?? {
     id: SYNTHETIC_WORSHIP_ANCHOR_ID, plan_id: serviceItems[0]?.plan_id ?? songs[0].plan_id,
     song_id: null, item_type: WORSHIP_SET_ANCHOR_ITEM_TYPE,
     sequence: merged[firstSongIndex]?.sequence ?? "30.00", title: "Worship",

@@ -1,6 +1,7 @@
+import { orderedWorshipSongs, worshipSectionItems, worshipSongInsertion } from "../worshipSections";
 import { compactSongSlides } from "../compactSongSlides";
 import { matchesSongLibraryFilters, songLibraryMetadata } from "../songLibraryFilters";
-import { Archive, ChevronDown, ChevronUp, MonitorUp, Music2, Pencil, RefreshCw, RotateCcw, Trash2, WandSparkles, X } from "lucide-react";
+import { Archive, Plus, ChevronDown, ChevronUp, MonitorUp, Music2, Pencil, RefreshCw, RotateCcw, Trash2, WandSparkles, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -33,6 +34,7 @@ import {
   selectCustomProviderMatch,
   updatePlan,
   updatePlanItem,
+  movePlanItem,
   updateSong,
   setWorshipLeaderAssignment,
   type CustomProviderMatch,
@@ -143,11 +145,7 @@ function nextSongSequence(items: PlanItem[]) {
   return (highest + 1).toFixed(2);
 }
 
-function sortedWorshipItems(items: PlanItem[]) {
-  return [...items]
-    .filter((item) => item.item_type === "song" && item.song_id)
-    .sort((left, right) => (Number.parseFloat(left.sequence) || 0) - (Number.parseFloat(right.sequence) || 0));
-}
+const sortedWorshipItems = orderedWorshipSongs;
 
 function sequenceAfterSelected(items: PlanItem[], selectedItemId: string | null) {
   const worshipItems = sortedWorshipItems(items);
@@ -410,6 +408,10 @@ export function WorshipBuilderView({ active = true, canUseMixer = false, isAdmin
   const [stashedSets, setStashedSets] = useState<StashedWorshipSet[]>([]);
   const [selectedStashId, setSelectedStashId] = useState<string | null>(null);
   const [reorderSaving, setReorderSaving] = useState(false);
+  const [selectedSectionId, setSelectedSectionId] = useState<string | null>(null);
+  const [sectionEditor, setSectionEditor] = useState<{ id: string | null; title: string } | null>(null);
+  const [sectionSaving, setSectionSaving] = useState(false);
+  const [dragSongId, setDragSongId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"builder" | "live">("builder");
   const [serviceSlideshowLive, setServiceSlideshowLive] = useState(false);
@@ -431,9 +433,10 @@ export function WorshipBuilderView({ active = true, canUseMixer = false, isAdmin
     }
   }, [active]);
 
-  const hasDismissiblePopup = suggestionReviewOpen || newSongPromptOpen || historyImportOpen || editHistoryOpen;
+  const hasDismissiblePopup = suggestionReviewOpen || newSongPromptOpen || historyImportOpen || editHistoryOpen || Boolean(sectionEditor);
   useEscapeClose(hasDismissiblePopup, () => {
-    if (suggestionReviewOpen) setSuggestionReviewOpen(false);
+    if (sectionEditor && !sectionSaving) setSectionEditor(null);
+    else if (suggestionReviewOpen) setSuggestionReviewOpen(false);
     else if (newSongPromptOpen) closeNewSongPrompt();
     else if (historyImportOpen) setHistoryImportOpen(false);
     else if (editHistoryOpen) setEditHistoryOpen(false);
@@ -509,7 +512,7 @@ export function WorshipBuilderView({ active = true, canUseMixer = false, isAdmin
     return () => {
       cancelled = true;
     };
-  }, [linkedServicePlanId, viewMode]);
+  }, [linkedServicePlanId, viewMode, plan?.items]);
   const completedPlanLocked = !canAccessAdminTools && isPlanEditingLocked(plan, planTypes, plans);
   const canEditPlan = hasPlanEditPermission && !completedPlanLocked;
 
@@ -572,6 +575,10 @@ export function WorshipBuilderView({ active = true, canUseMixer = false, isAdmin
     [plan],
   );
 
+  useEffect(() => { setSelectedSectionId(null); setSectionEditor(null); }, [plan?.id]);
+  const setSections = useMemo(() => worshipSectionItems(plan?.items ?? []), [plan?.items]);
+  const sectionGroups = [{ section: null as PlanItem | null, items: worshipItems.filter(item => !item.parent_item_id || !setSections.some(section => section.id === item.parent_item_id)) }, ...setSections.map(section => ({ section, items: worshipItems.filter(item => item.parent_item_id === section.id) }))];
+
   const worshipSections = useMemo(
     () =>
       buildPresentationSections(worshipItems, songs).map((section) => ({
@@ -620,6 +627,7 @@ export function WorshipBuilderView({ active = true, canUseMixer = false, isAdmin
   function snapshotWorshipItems(items: PlanItem[]): PlanHistorySnapshotItem[] {
     return sortedWorshipItems(items).map((item) => ({
       id: item.id,
+      parent_item_id: item.parent_item_id ?? null,
       item_type: item.item_type,
       sequence: item.sequence,
       title: item.title,
@@ -677,6 +685,7 @@ export function WorshipBuilderView({ active = true, canUseMixer = false, isAdmin
       matchedTargetIds.add(target.id);
       matchedCurrentIds.add(current.id);
       await updatePlanItem(current.id, {
+        parent_item_id: latestPlan.items.some(item => item.id === target.parent_item_id && !item.parent_item_id) ? target.parent_item_id : null,
         item_type: target.item_type,
         sequence: target.sequence,
         title: target.title,
@@ -696,6 +705,7 @@ export function WorshipBuilderView({ active = true, canUseMixer = false, isAdmin
         matchedCurrentIds.add(currentBySong.id);
         matchedTargetIds.add(target.id);
         await updatePlanItem(currentBySong.id, {
+          parent_item_id: latestPlan.items.some(item => item.id === target.parent_item_id && !item.parent_item_id) ? target.parent_item_id : null,
           item_type: target.item_type,
           sequence: target.sequence,
           title: target.title,
@@ -707,6 +717,7 @@ export function WorshipBuilderView({ active = true, canUseMixer = false, isAdmin
         continue;
       }
       await createPlanItem(targetPlanId, {
+        parent_item_id: latestPlan.items.some(item => item.id === target.parent_item_id && !item.parent_item_id) ? target.parent_item_id : null,
         item_type: target.item_type,
         sequence: target.sequence,
         title: target.title,
@@ -855,7 +866,7 @@ export function WorshipBuilderView({ active = true, canUseMixer = false, isAdmin
       setEditHistoryIndex(nextHistory.filter((entry) => entry.restorable).length);
       setEditHistoryOpen(false);
       setSelectedItemId((current) =>
-        current && nextWorshipItems.some((item) => item.id === current) ? current : nextWorshipItems[0]?.id ?? null,
+        current && nextWorshipItems.some((item) => item.id === current) ? current : selectedSectionId && nextPlan?.items.some(item => item.id === selectedSectionId) ? null : nextWorshipItems[0]?.id ?? null,
       );
       setMessage(null);
     } catch (error) {
@@ -1204,7 +1215,7 @@ export function WorshipBuilderView({ active = true, canUseMixer = false, isAdmin
       const before = snapshotWorshipItems(plan.items);
       const createdItem = await createPlanItem(targetPlanId, {
         item_type: "song",
-        sequence: sequenceAfterSelected(plan.items, selectedItemId),
+        ...worshipSongInsertion(plan.items, selectedItemId, selectedSectionId),
         title: song.title,
         comment: null,
         key_signature: null,
@@ -1307,6 +1318,7 @@ export function WorshipBuilderView({ active = true, canUseMixer = false, isAdmin
         createdItems.push(await createPlanItem(plan.id, {
           item_type: "song",
           sequence: sequence.toFixed(2),
+          parent_item_id: plan.items.find(item => item.id === selectedItemId)?.parent_item_id ?? selectedSectionId,
           title: entry.song.title,
           comment: `${entry.slot}: ${entry.reason}`,
           key_signature: null,
@@ -1486,6 +1498,7 @@ export function WorshipBuilderView({ active = true, canUseMixer = false, isAdmin
         const createdItem = await createPlanItem(targetPlanId, {
           item_type: "song",
           sequence: sequence.toFixed(2),
+          parent_item_id: plan.items.find(item => item.id === selectedItemId)?.parent_item_id ?? selectedSectionId,
           title: entry.song.title,
           comment: `${entry.slot}: ${entry.reason}`,
           key_signature: null,
@@ -1924,11 +1937,55 @@ export function WorshipBuilderView({ active = true, canUseMixer = false, isAdmin
     }
   }
 
+  async function saveWorshipSection() {
+    if (!plan || !canEditPlan || !sectionEditor?.title.trim() || sectionSaving) return;
+    setSectionSaving(true);
+    try {
+      const section = sectionEditor.id
+        ? await updatePlanItem(sectionEditor.id, { title: sectionEditor.title.trim() })
+        : await createPlanItem(plan.id, { item_type: "worship_set", title: sectionEditor.title.trim(), sequence: nextSongSequence(plan.items), comment: null, key_signature: null, song_id: null });
+      setSelectedSectionId(section.id); setSelectedItemId(null); setSectionEditor(null);
+      await load(plan.id, true);
+      setSelectedSectionId(section.id); setSelectedItemId(null);
+      setMessage(`Section "${section.title}" saved. Place it in the service order in Present.`);
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Could not save section."); }
+    finally { setSectionSaving(false); }
+  }
+
+  async function moveSongToSection(itemId: string, parentId: string | null, afterId?: string | null) {
+    if (!plan || !canEditPlan || reorderSavingRef.current) return;
+    const item = plan.items.find(candidate => candidate.id === itemId && candidate.song_id);
+    if (!item) return;
+    const siblings = worshipItems.filter(candidate => candidate.id !== itemId && (candidate.parent_item_id ?? null) === parentId);
+    const before = snapshotWorshipItems(plan.items);
+    reorderSavingRef.current = true; setReorderSaving(true);
+    try {
+      await movePlanItem(itemId, { plan_id: plan.id, parent_item_id: parentId, after_item_id: afterId === undefined ? siblings.slice(-1)[0]?.id ?? null : afterId });
+      const fresh = await getPlan(plan.id);
+      await recordSetHistory(plan.id, `moving "${item.title}"`, before, snapshotWorshipItems(fresh.items), item.title);
+      setSelectedSectionId(parentId); setSelectedItemId(itemId);
+      await load(plan.id, true);
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Could not move song."); }
+    finally { reorderSavingRef.current = false; setReorderSaving(false); }
+  }
+
+  async function moveWorshipSection(section: PlanItem, direction: -1 | 1) {
+    if (!plan || !canEditPlan || reorderSavingRef.current) return;
+    const index = setSections.findIndex(item => item.id === section.id);
+    if (index + direction < 0 || index + direction >= setSections.length) return;
+    reorderSavingRef.current = true; setReorderSaving(true);
+    try {
+      await movePlanItem(section.id, { plan_id: plan.id, parent_item_id: null, after_item_id: direction === 1 ? setSections[index + 1].id : setSections[index - 2]?.id ?? null });
+      await load(plan.id, true);
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Could not reorder sections."); }
+    finally { reorderSavingRef.current = false; setReorderSaving(false); }
+  }
+
   async function moveSong(item: PlanItem, delta: -1 | 1) {
     if (!plan || !canEditPlan || reorderSavingRef.current) {
       return;
     }
-    const sequenceUpdates = reorderedWorshipSequences(worshipItems, item.id, delta);
+    const sequenceUpdates = reorderedWorshipSequences(worshipItems.filter(candidate => (candidate.parent_item_id ?? null) === (item.parent_item_id ?? null)), item.id, delta);
     if (!sequenceUpdates) {
       return;
     }
@@ -2261,11 +2318,30 @@ export function WorshipBuilderView({ active = true, canUseMixer = false, isAdmin
         </div>
       </aside>
 
+      {sectionEditor ? <div className="app-dialog-backdrop" role="presentation"><form className="app-dialog" role="dialog" aria-modal="true" aria-label={sectionEditor.id ? "Rename worship section" : "Add worship section"} onSubmit={event => { event.preventDefault(); void saveWorshipSection(); }}>
+        <h2>{sectionEditor.id ? "Rename section" : "Add section"}</h2>
+        <label>Section name<input autoFocus required maxLength={180} value={sectionEditor.title} disabled={sectionSaving} placeholder="Opening worship" onChange={event => setSectionEditor(current => current ? { ...current, title: event.target.value } : current)} /></label>
+        <p>Arrange these sections around the sermon in Present.</p>
+        <div className="app-dialog-actions"><button className="text-button" type="button" disabled={sectionSaving} onClick={() => setSectionEditor(null)}>Cancel</button><button className="primary-button" type="submit" disabled={sectionSaving || !sectionEditor.title.trim()}>{sectionSaving ? "Saving…" : "Save section"}</button></div>
+      </form></div> : null}
+
       <main className={`worship-set-builder ${mobileBuilderPane === "set" ? "is-mobile-active" : ""}`}>
         <div className="worship-set-layout">
           <section className="worship-set-list" aria-label="Worship set">
             <div className="worship-section-list" ref={setListRef}>
-              {worshipItems.map((item, index) => {
+              <div className="worship-section-heading"><strong>Sections</strong><button className="text-button" type="button" disabled={!plan || !canEditPlan || sectionSaving} onClick={() => setSectionEditor({ id: null, title: "" })}><Plus size={14} aria-hidden="true" /><span>Add section</span></button></div>
+              {sectionGroups.map(({ section, items: groupItems }, sectionIndex) => (
+                <div key={section?.id ?? "unsectioned"} className={`worship-set-section ${selectedSectionId === (section?.id ?? null) ? "is-selected" : ""}`} onDragOver={event => { if (dragSongId && canEditPlan) event.preventDefault(); }} onDrop={event => { event.preventDefault(); event.stopPropagation(); const id = dragSongId || event.dataTransfer.getData("text/plain"); setDragSongId(null); if (id) void moveSongToSection(id, section?.id ?? null); }}>
+                  <div className="worship-section-heading">
+                    <button className="text-button" type="button" onClick={() => { setSelectedSectionId(section?.id ?? null); setSelectedItemId(null); }}><strong>{section?.title ?? "Outside sections"}</strong><small>{groupItems.length} songs</small></button>
+                    {section ? <div className="action-row">
+                      <button className="section-icon-button" aria-label={`Rename ${section.title}`} title="Rename section" type="button" disabled={!canEditPlan} onClick={() => setSectionEditor({ id: section.id, title: section.title })}><Pencil size={14} /></button>
+                      <button className="section-icon-button" aria-label={`Move section ${section.title} up`} title="Move section up" type="button" disabled={!canEditPlan || reorderSaving || sectionIndex <= 1} onClick={() => void moveWorshipSection(section, -1)}><ChevronUp size={14} /></button>
+                      <button className="section-icon-button" aria-label={`Move section ${section.title} down`} title="Move section down" type="button" disabled={!canEditPlan || reorderSaving || sectionIndex === sectionGroups.length - 1} onClick={() => void moveWorshipSection(section, 1)}><ChevronDown size={14} /></button>
+                    </div> : null}
+                  </div>
+                  {!groupItems.length ? <p className="empty-state compact-empty">{section ? "Drop songs here, or select this section and add songs from the library." : "Move songs here to take them out of a section."}</p> : null}
+                  {groupItems.map((item, index) => {
                 const song = songs.find((candidate) => candidate.id === item.song_id);
                 const itemSection = worshipSections.find((section) => section.id === item.id);
                 const isSelected = selectedItemId === item.id;
@@ -2275,7 +2351,13 @@ export function WorshipBuilderView({ active = true, canUseMixer = false, isAdmin
                     aria-expanded={slidesExpanded}
                     className={`worship-set-item ${song ? songLibraryStatusClass(song) : ""} ${isSelected ? "is-selected" : ""} ${slidesExpanded ? "slides-expanded" : ""}`}
                     key={item.id}
+                    draggable={canEditPlan && !reorderSaving}
+                    onDragStart={event => { event.dataTransfer.setData("text/plain", item.id); event.dataTransfer.effectAllowed = "move"; setDragSongId(item.id); }}
+                    onDragEnd={() => setDragSongId(null)}
+                    onDragOver={event => { if (dragSongId && dragSongId !== item.id) { event.preventDefault(); event.stopPropagation(); } }}
+                    onDrop={event => { event.preventDefault(); event.stopPropagation(); const source = dragSongId || event.dataTransfer.getData("text/plain"); setDragSongId(null); if (source && source !== item.id) { const before = event.clientY < event.currentTarget.getBoundingClientRect().top + event.currentTarget.getBoundingClientRect().height / 2; void moveSongToSection(source, section?.id ?? null, before ? groupItems.slice(0, index).filter(candidate => candidate.id !== source).slice(-1)[0]?.id ?? null : item.id); } }}
                     onClick={() => {
+                      setSelectedSectionId(section?.id ?? null);
                       setSelectedItemId(item.id);
                       setExpandedMobileSlideItemId((current) => (current === item.id ? null : item.id));
                     }}
@@ -2307,6 +2389,7 @@ export function WorshipBuilderView({ active = true, canUseMixer = false, isAdmin
                       </div>
                     </div>
                     <div className="worship-set-item-tools" onClick={(event) => event.stopPropagation()}>
+                      <label className="worship-song-section-select" title="Move song to section"><select aria-label={`Section for ${item.title}`} disabled={!canEditPlan || reorderSaving} value={item.parent_item_id ?? ""} onChange={event => void moveSongToSection(item.id, event.target.value || null)}><option value="">Outside sections</option>{setSections.map(entry => <option key={entry.id} value={entry.id}>{entry.title}</option>)}</select></label>
                       <button
                         aria-label={`Swap suggestion for ${song ? song.title : item.title}`}
                         className="section-icon-button"
@@ -2351,7 +2434,7 @@ export function WorshipBuilderView({ active = true, canUseMixer = false, isAdmin
                       <button
                         aria-label={`Move ${item.title} down`}
                         className="section-icon-button"
-                        disabled={!canEditPlan || reorderSaving || index === worshipItems.length - 1}
+                        disabled={!canEditPlan || reorderSaving || index === groupItems.length - 1}
                         onClick={() => void moveSong(item, 1)}
                         type="button"
                       >
@@ -2383,7 +2466,9 @@ export function WorshipBuilderView({ active = true, canUseMixer = false, isAdmin
                     ) : null}
                   </article>
                 );
-              })}
+                  })}
+                </div>
+              ))}
               {!worshipItems.length ? (
                 <>
                   <button

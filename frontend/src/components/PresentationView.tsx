@@ -1,6 +1,6 @@
 import { parseBibleReference, plannedBibleReading, biblePositionLabel, readingVerseCount } from "../bibleReading";
 import { preparePresentationImage } from "../presentationImageUpload";
-import { createServiceItem } from "../serviceItemInsertion";
+import { createServiceItem, imageItemType } from "../serviceItemInsertion";
 import { RepeatMenu } from "./RepeatMenu";
 import { compactSongSlides } from "../compactSongSlides";
 import { parseSongTags, songTagLabel } from "../songTags";
@@ -152,7 +152,7 @@ const FILLER_MEDIA_ITEM_TYPES = new Set(["open_time", "sermon", "announcements"]
 const FIXED_WELCOME_STAGE_TYPES = new Set(["welcome_montage", "welcome_countdown", "welcome_seated"]);
 const INLINE_EDIT_ITEM_TYPES = new Set([...FILLER_MEDIA_ITEM_TYPES, ...FIXED_WELCOME_STAGE_TYPES, "song", "reading", "pre_service", "worship_set", "post_service", "custom"]);
 
-const EMPTY_ITEM_EDIT_DRAFT: { title: string; comment: string; planned_start: string; auto_collapse_items: boolean } & Required<Omit<PresentationOptions, "service_placement">> = {
+const EMPTY_ITEM_EDIT_DRAFT: { title: string; comment: string; planned_start: string; auto_collapse_items: boolean } & Required<Omit<PresentationOptions, "service_placement" | "worship_section_id">> = {
   title: "", comment: "", planned_start: "", auto_collapse_items: false,
   bible_reading: { reference: "", text: "", verses_per_slide: 1, limit_to_passage: true },
   template_id: "", scheduled_start: "", backing_audio_id: "", stop_backing_audio: false,
@@ -2605,7 +2605,7 @@ export function PresentationView({
 
   function orderedPlanItemsWithWorshipAnchor() {
     const orderedItems = orderedPlanItems();
-    if (orderedItems.some((item) => item.item_type === WORSHIP_SET_ANCHOR_ITEM_TYPE)) {
+    if (orderedItems.some((item) => item.item_type === WORSHIP_SET_ANCHOR_ITEM_TYPE && !item.parent_item_id)) {
       return orderedItems;
     }
 
@@ -2636,7 +2636,7 @@ export function PresentationView({
   }
 
   function worshipAnchorItem() {
-    return orderedPlanItems().find((item) => item.item_type === WORSHIP_SET_ANCHOR_ITEM_TYPE) ?? null;
+    return orderedPlanItems().find((item) => item.item_type === WORSHIP_SET_ANCHOR_ITEM_TYPE && !item.parent_item_id && !item.presentation_options?.worship_section_id) ?? null;
   }
 
   function sequenceForInsertInItems(orderedItems: PlanItem[], afterIndex: number) {
@@ -2677,7 +2677,7 @@ export function PresentationView({
         );
       }
       if (firstOwner === "worship") {
-        const anchorIndex = orderedItems.findIndex((item) => item.item_type === WORSHIP_SET_ANCHOR_ITEM_TYPE);
+        const anchorIndex = orderedItems.findIndex((item) => item.item_type === WORSHIP_SET_ANCHOR_ITEM_TYPE && !item.parent_item_id);
         return sequenceForInsertInItems(orderedItems, anchorIndex - 1);
       }
       return sequenceForInsertInItems(orderedItems, -1);
@@ -2694,7 +2694,7 @@ export function PresentationView({
     }
 
     if (owner === "worship") {
-      const anchorIndex = orderedItems.findIndex((item) => item.item_type === WORSHIP_SET_ANCHOR_ITEM_TYPE);
+      const anchorIndex = orderedItems.findIndex((item) => item.item_type === WORSHIP_SET_ANCHOR_ITEM_TYPE && !item.parent_item_id);
       return sequenceForInsertInItems(orderedItems, anchorIndex);
     }
 
@@ -2975,7 +2975,7 @@ export function PresentationView({
       for (const file of imageFiles) preparedImages.push(await preparePresentationImage(file));
       const item = await createServiceItem(plan.id, {
         parent_item_id: searchParentItemId,
-        item_type: sectionPlanItem(searchParentItemId)?.item_type ?? "announcements",
+        item_type: imageItemType(sectionPlanItem(searchParentItemId)),
         sequence: sequenceForSearchInsert(searchInsertIndex ?? activeSectionInsertIndex()),
         title,
         comment: null,
@@ -3086,6 +3086,7 @@ export function PresentationView({
     }
 
     const createdItem = await createPlanItem(target.planId, {
+      parent_item_id: parent?.presentation_options?.worship_section_id ?? null,
       item_type: "song",
       sequence: target.sequence,
       title: song?.title ?? fallbackTitle ?? "Song",
@@ -3821,7 +3822,7 @@ export function PresentationView({
       if (!targetPlan) throw new Error("Could not find the destination plan.");
       // The effective rail groups linked worship songs beneath a service anchor;
       // their stored parent is null in the separate worship plan.
-      let parentId = toWorship ? null : position.parent_item_id;
+      let parentId = toWorship ? parent?.presentation_options?.worship_section_id ?? null : position.parent_item_id;
       let afterId = position.after_item_id;
       const needsAnchor = parentId === SYNTHETIC_WORSHIP_ANCHOR_ID || afterId === SYNTHETIC_WORSHIP_ANCHOR_ID;
       if (needsAnchor) {

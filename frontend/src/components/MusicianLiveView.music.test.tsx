@@ -911,3 +911,37 @@ it.each([{ scroll: false, initialReading: false, preparedReading: false }, { scr
     expect(container.querySelector('[aria-label="Current worship item"]')?.textContent).toContain(preparedReading ? 'Luke 2:1-2' : 'Luke 2:1–7');
   } finally { act(() => root.unmount()); bounds.mockRestore(); vi.unstubAllGlobals(); vi.clearAllMocks(); }
 });
+
+it('hands off to the sermon between sections, then follows the presenter into closing worship', async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1710, 768));
+  vi.mocked(getPresentationLiveState).mockResolvedValue({ plan_id: 'service', index: 1, updated_at: 1, worship_coupled: true, plan_item_id: 'song-a', slide_offset: 1 } as Awaited<ReturnType<typeof getPresentationLiveState>>);
+  vi.mocked(updatePresentationLiveState).mockImplementation(async (_id, state) => state as Awaited<ReturnType<typeof updatePresentationLiveState>>);
+  const songList = [{ id: 'a', title: 'Opening carol', lyrics: '[V1]\nOpening lyrics' }, { id: 'b', title: 'Closing carol', lyrics: '[V1]\nClosing lyrics' }] as Song[];
+  const plan = { id: 'set', items: [
+    { id: 'source-a', item_type: 'worship_set', title: 'Opening worship', sequence: '10' },
+    { id: 'source-b', item_type: 'worship_set', title: 'Closing worship', sequence: '20' },
+    { id: 'song-a', item_type: 'song', title: 'Opening carol', song_id: 'a', parent_item_id: 'source-a', sequence: '10' },
+    { id: 'song-b', item_type: 'song', title: 'Closing carol', song_id: 'b', parent_item_id: 'source-b', sequence: '10' },
+  ] } as PlanDetail;
+  const servicePlan = { id: 'service', items: [
+    { id: 'service-a', item_type: 'worship_set', sequence: '20', title: 'Opening worship', presentation_options: { worship_section_id: 'source-a' } },
+    { id: 'sermon', item_type: 'sermon', sequence: '40', title: 'Sermon' },
+    { id: 'service-b', item_type: 'worship_set', sequence: '50', title: 'Closing worship', presentation_options: { worship_section_id: 'source-b' } },
+  ] } as unknown as PlanDetail;
+  const container = document.createElement('div'), mount = document.createElement('div'), toolbar = document.createElement('div');
+  container.append(mount, toolbar); const root = createRoot(mount);
+  try {
+    await act(async () => root.render(<MusicianLiveView singlePage controlPlanId="service" plan={plan} servicePlan={servicePlan} songs={songList} topbarSlot={toolbar} onEditSong={() => {}} onExit={() => {}} />));
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Next song"]')!.click());
+    expect(updatePresentationLiveState).toHaveBeenLastCalledWith('service', expect.objectContaining({ plan_item_id: 'sermon', worship_coupled: true }));
+    expect(container.querySelector('.musician-live-waiting')?.textContent).toContain('Waiting for the presenter');
+    expect(container.querySelector<HTMLButtonElement>('[aria-label="Next slide"]')!.disabled).toBe(true);
+    expect(container.querySelector<HTMLButtonElement>('[aria-label="Next song"]')!.disabled).toBe(true);
+    vi.mocked(getPresentationLiveState).mockResolvedValue({ plan_id: 'service', index: 3, updated_at: Date.now() + 10000, worship_coupled: true, plan_item_id: 'song-b', slide_offset: 0 } as Awaited<ReturnType<typeof getPresentationLiveState>>);
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(container.querySelector('.musician-live-waiting')).toBeNull();
+    expect(container.textContent).toContain('Closing carol');
+  } finally { act(() => root.unmount()); bounds.mockRestore(); vi.unstubAllGlobals(); vi.clearAllMocks(); vi.useRealTimers(); }
+});

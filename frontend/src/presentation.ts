@@ -37,6 +37,8 @@ export interface PresentationSlide {
   text: string;
   backgroundImageUrl?: string;
   textBackgroundImageUrl?: string;
+  handoffSlideId?: string;
+  resumeSlideId?: string;
   bibleReference?: string;
   biblePassageReference?: string;
   bibleInPassage?: boolean;

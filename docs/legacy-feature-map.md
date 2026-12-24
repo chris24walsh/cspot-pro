@@ -84,3 +84,8 @@ including after the final song, rather than filtering the service to songs only.
 Bible range selection now supports prepared verse groups with range progress,
 bounded navigation, optional free browsing and return to the planned passage.
 Older single-slide readings remain unchanged until configured in item settings.
+
+Multi-section worship sets are supported with persisted song ownership,
+section/song reordering, and separate service placements around the sermon.
+Worship Live includes readings/images in each section and retains sync through
+an intermediate sermon handoff instead of skipping to the next song.

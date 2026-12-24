@@ -1153,3 +1153,10 @@ Pre-service: separate output routing must be configured manually, rather than
 by changing send levels during a scene. A channel is unmuted when either enabled
 output needs it; channel mute affects all outputs. This supersedes earlier
 descriptions of scene level recall or separate pre-service scene routing.
+
+Worship view now supports named sections within the day's single worship set.
+Teams can create/rename/reorder sections and drag songs within or between them,
+or use the section selector to move songs in or out on touch devices. Section
+selection controls library-song insertion. The corresponding service sections
+can straddle the sermon, and Worship Live waits at the handoff before following
+the presenter into the next worship section.

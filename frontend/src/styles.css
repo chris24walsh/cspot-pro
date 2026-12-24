@@ -14645,3 +14645,11 @@ button.musician-page {
 .bible-nav-row .bible-passage-status { flex-basis: 100%; }
 .bible-passage-status.is-outside { color: #a45b08; }
 .musician-service-item > .bible-passage-status { padding: 0 36px; }
+
+.worship-set-section { border: 1px solid var(--border, #ccd5cf); border-radius: 6px; margin-bottom: 8px; padding: 4px; }
+.worship-set-section.is-selected { border-color: #4e9b7d; }
+.worship-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 3px; }
+.worship-section-heading .text-button { display: flex; align-items: center; gap: 8px; }
+.worship-song-section-select select { max-width: 130px; font-size: 11px; padding: 3px; }
+.worship-song-section-select { grid-column: 1 / -1; display: block; }
+.worship-song-section-select select { width: 100%; max-width: 100%; }

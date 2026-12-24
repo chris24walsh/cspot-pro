@@ -60,6 +60,8 @@ from app.modules.planning.service_scaffold import (
     section_auto_collapse_preference,
 )
 
+from app.modules.planning.worship_sections import sync_worship_sections
+
 router = APIRouter()
 SERVICE_TIME_ZONE = ZoneInfo("Europe/Dublin")
 PLAN_HISTORY_ACTION = "item_snapshot"
@@ -617,6 +619,8 @@ def ensure_service_for_worship_set(session: Session, plan: Plan) -> None:
                 session.commit()
                 session.refresh(service_plan)
             ensure_service_scaffold(session, service_plan)
+        sync_worship_sections(session, plan)
+        session.commit()
 
 
 @router.post("/plans/{plan_id}/service-scaffold", response_model=PlanDetail)
@@ -1084,6 +1088,8 @@ def move_plan_item(
         }
     for index, sibling in enumerate(siblings):
         sibling.sequence = Decimal((index + 1) * 10)
+    if item.item_type == "worship_set" and not item.parent_item_id:
+        sync_worship_sections(session, target_plan, reorder=True)
     session.commit()
     session.refresh(item)
     return plan_item_to_read(session, item)
@@ -1162,6 +1168,8 @@ def update_plan_item(
         elif note is not None:
             session.delete(note)
 
+    if item.item_type == "worship_set" and not item.parent_item_id:
+        sync_worship_sections(session, plan)
     session.commit()
     session.refresh(item)
     return plan_item_to_read(session, item)

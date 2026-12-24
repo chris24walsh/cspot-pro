@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { createPlanItem, type PlanItem, type PlanItemPayload } from "./api";
-import { createServiceItem } from "./serviceItemInsertion";
+import { createServiceItem, imageItemType } from "./serviceItemInsertion";
 import { SYNTHETIC_WORSHIP_ANCHOR_ID } from "./worshipSets";
 
 vi.mock("./api", () => ({ createPlanItem: vi.fn() }));
@@ -12,6 +12,11 @@ const reading: PlanItemPayload = {
   sequence: "15.00", title: "Luke 2:1–7", comment: "In those days…",
   key_signature: "WEB", song_id: null,
 };
+
+it("keeps image items distinct from a worship section while preserving other section behavior", () => {
+  expect(imageItemType({ item_type: "worship_set" })).toBe("custom");
+  expect(imageItemType({ item_type: "announcements" })).toBe("announcements");
+});
 
 it.each(["reading", "custom", "video", "sermon"])("saves the virtual worship section before inserting a %s", async (itemType) => {
   const ensure = vi.fn(async () => {
