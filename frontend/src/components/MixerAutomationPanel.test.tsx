@@ -30,7 +30,8 @@ it('prepares role-based drafts and saves with hardware automation disabled',asyn
   select('Pastor mic audio role','pastor');
   expect(vi.mocked(mixerRequest).mock.calls.every(([,method])=>method!=='PUT')).toBe(true);
   await click(button('Generate suggested presets'));
-  expect(container.querySelector<HTMLInputElement>('[aria-label="Pastor mic room dB"]')?.value).toBe('-6');
+  expect(container.querySelector<HTMLInputElement>('[aria-label="Pastor mic room enabled"]')?.checked).toBe(true);
+  expect(container.querySelector('input[type="number"]')).toBeNull();
   await click(button('Save scenes'));
   const save=vi.mocked(mixerRequest).mock.calls.find(([,method])=>method==='PUT')!;
   expect(save[2]).toMatchObject({enabled:false,roles:{'/ch/01':'pastor'}});
@@ -78,20 +79,16 @@ it('removes saved scene control from the draft when an input is left untouched',
   expect(save.scenes[0].channels).toEqual({});
 });
 
-it('edits normal scene on/off and levels together for room and livestream',async()=>{
+it('edits normal scene on/off without exposing level recall',async()=>{
   select('Pastor mic audio role','pastor');
   await click(button('Generate suggested presets'));
   expect(container.textContent).toContain('On · both mixes');
   expect(container.querySelector('[aria-label="Pastor mic livestream enabled"]')).toBeNull();
   await click(container.querySelector<HTMLInputElement>('[aria-label="Pastor mic room enabled"]')!);
-  const input=container.querySelector<HTMLInputElement>('[aria-label="Pastor mic room dB"]')!;
-  act(()=>{
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,'-9');
-    input.dispatchEvent(new Event('input',{bubbles:true}));
-  });
+  expect(container.querySelector('input[type="number"]')).toBeNull();
   await click(button('Save scenes'));
   const save=vi.mocked(mixerRequest).mock.calls.find(([,method])=>method==='PUT')?.[2] as MixerAutomationConfiguration;
-  expect(save.scenes[0].channels['/ch/01']).toEqual({room:{enabled:false,level_db:-9},livestream:{enabled:false,level_db:-9}});
+  expect(save.scenes[0].channels['/ch/01']).toEqual({room:{enabled:false,level_db:-6},livestream:{enabled:false,level_db:-6}});
 });
 
 it('keeps independent pre-service controls and leaves that draft unchanged when editing another scene',async()=>{

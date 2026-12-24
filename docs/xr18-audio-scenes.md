@@ -255,3 +255,14 @@ existing unmute action works without an additional routing action. Pre-service
 remains the explicit exception. Manual adjustments last until the next cue.
 Verify physical routing and listen to both mixes after the service before
 relying on this change in production. Do not deploy during the live service.
+
+## Scene mute behavior (24 December 2026)
+
+Hardware audio scenes only change mapped channel mute states. Automatic service
+cues, source scene buttons and Apply & hold preserve current room faders, stream
+sends, routing, offsets and desk stream gate restore levels. Saved preset dB
+values remain compatible but are never recalled by scenes. This also applies to
+Pre-service: separate output routing must be configured manually, rather than
+by changing send levels during a scene. A channel is unmuted when either enabled
+output needs it; channel mute affects all outputs. This supersedes earlier
+descriptions of scene level recall or separate pre-service scene routing.

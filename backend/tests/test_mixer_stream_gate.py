@@ -119,7 +119,7 @@ def test_repeated_mute_and_manual_send_changes_restore_intended_levels(setup):
     assert len(sent) == count
 
 
-def test_scene_changes_respect_gate_and_restore_latest_scene_sends(setup):
+def test_scene_changes_preserve_gate_restore_levels(setup):
     session, desk, sent = setup
     toggle(session, True)
     cfg = configuration(session.get(MixerConfiguration, "xr18"))
@@ -136,7 +136,7 @@ def test_scene_changes_respect_gate_and_restore_latest_scene_sends(setup):
     assert desk.values["/ch/01/mix/05/level"] == 0
     assert desk.values["/rtn/aux/mix/05/level"] == .75
     toggle(session, False)
-    assert desk.values["/ch/01/mix/05/level"] == .3
+    assert desk.values["/ch/01/mix/05/level"] == .6
     assert desk.values["/ch/01/mix/on"] == 0
 
 
@@ -258,7 +258,7 @@ def test_preservice_media_stays_audible_and_room_rehearsal_stays_off_stream(setu
     assert desk.values["/rtn/aux/mix/05/level"] == .75
     assert desk.values["/rtn/aux/mix/on"] == 1
     toggle(session, False)
-    assert desk.values["/ch/01/mix/05/level"] == 0
+    assert desk.values["/ch/01/mix/05/level"] == .6
     assert desk.values["/rtn/aux/mix/05/level"] == .75
 
 

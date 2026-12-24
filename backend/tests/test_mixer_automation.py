@@ -97,9 +97,7 @@ def test_configuration_is_inert_and_protects_hardware_scope():
         SceneLevel(level_db=float("nan"))
     cfg = config()
     commands = scene_commands(cfg, cfg.scenes[0])
-    assert commands["/ch/01/mix/fader"] == pytest.approx(0.6)
-    assert commands["/ch/01/mix/05/level"] == pytest.approx(0.6)
-    assert all(path.endswith(("/lr", "/fader", "/level", "/on")) for path in commands)
+    assert commands == {"/ch/01/mix/on": 1}
     assert not any("headamp" in path or "phantom" in path for path in commands)
 
 
@@ -111,15 +109,11 @@ def test_disabled_drafts_do_not_connect_or_write():
     assert not desk.writes
 
 
-@pytest.mark.parametrize("fault", ["unlinked", "post_fader", "missing", "syncing", "recalling"])
+@pytest.mark.parametrize("fault", ["missing", "syncing", "recalling"])
 def test_preflight_prevents_partial_house_changes(fault):
     desk = Desk()
-    if fault == "unlinked":
-        desk.values["/config/buslink/5-6"] = 0
-    if fault == "post_fader":
-        desk.values["/ch/01/mix/06/tap"] = 4
     if fault == "missing":
-        desk.values.pop("/ch/01/mix/06/level")
+        desk.values.pop("/ch/01/mix/on")
     if fault == "syncing":
         desk.syncing = True
     if fault == "recalling":
@@ -136,16 +130,16 @@ def test_each_scene_applies_once_and_manual_adjustments_are_preserved():
         controller = SceneAutomation(desk)
         cfg = config()
         await controller.tick(cue(cfg))
-        assert len(desk.writes) == 2
+        assert not desk.writes
         await controller.tick(cue(cfg))
         assert controller.status["state"] == "applied"
         desk.values["/ch/01/mix/fader"] = 0.3
         await controller.tick(cue(cfg))
-        assert len(desk.writes) == 2
-        assert controller.status["state"] == "adjusted"
+        assert not desk.writes
+        assert controller.status["state"] == "applied"
         await controller.tick(cue(cfg, "worship"))
         assert desk.values["/ch/01/mix/lr"] == 1
-        assert desk.values["/ch/01/mix/05/level"] == 0.3
+        assert desk.values["/ch/01/mix/05/level"] == 0.1
         assert desk.values["/ch/01/mix/fader"] == 0.3
 
     asyncio.run(scenario())
@@ -166,7 +160,7 @@ def test_recovery_does_not_recall_unchanged_scene_over_manual_levels(interruptio
         await controller.tick(cue(cfg))
         assert len(desk.writes) == count
         assert desk.values["/ch/01/mix/fader"] == 0.2
-        assert controller.status["state"] == "adjusted"
+        assert controller.status["state"] == "applied"
         await controller.tick(cue(cfg, "worship"))
         assert len(desk.writes) > count
 
@@ -188,8 +182,8 @@ def test_unrelated_configuration_and_preview_handoff_do_not_recall_scene():
         cfg.manual_revision += 1
         cfg.manual_scene_id = "pastor"
         await controller.tick(cue(cfg))
-        assert desk.values["/ch/01/mix/fader"] == 0.6
-        assert len(desk.writes) > count
+        assert desk.values["/ch/01/mix/fader"] == 0.2
+        assert len(desk.writes) == count
 
     asyncio.run(scenario())
 
@@ -207,8 +201,6 @@ def test_offline_recovery_applies_only_the_latest_section():
         await controller.tick(cue(cfg, "worship"))
         assert set(desk.writes) == {
             ("/ch/01/mix/on", 0),
-            ("/ch/01/mix/05/level", 0.5),
-            ("/ch/01/mix/06/level", 0.5),
         }
 
     asyncio.run(scenario())
@@ -227,15 +219,11 @@ def test_pause_discards_automation_retries_but_preserves_manual_commands():
 def test_room_only_and_stream_only_have_independent_scope():
     room = config(livestream_enabled=False)
     assert set(scene_commands(room, room.scenes[0])) == {
-        "/ch/01/mix/lr",
-        "/ch/01/mix/fader",
         "/ch/01/mix/on",
     }
     stream = config(room_enabled=False)
     assert set(scene_commands(stream, stream.scenes[0])) == {
         "/ch/01/mix/on",
-        "/ch/01/mix/05/level",
-        "/ch/01/mix/06/level",
     }
 
 
@@ -270,6 +258,7 @@ def test_service_scene_waits_for_startup_mutes():
     async def scenario():
         desk = Desk()
         desk.startup_muting = True
+        desk.values["/ch/01/mix/on"] = 0
         worker = SceneAutomation(desk)
         await worker.tick(cue(config()))
         assert not desk.writes
@@ -281,7 +270,7 @@ def test_service_scene_waits_for_startup_mutes():
     asyncio.run(scenario())
 
 
-def test_scene_opens_needed_inputs_after_levels_and_closes_unused_inputs():
+def test_scene_opens_needed_inputs_and_closes_unused_inputs():
     cfg = config()
     scene = cfg.scenes[0]
     commands = scene_commands(cfg, scene)
@@ -367,39 +356,28 @@ def test_temporary_source_scene_works_without_service_then_section_selection_tak
     asyncio.run(scenario())
 
 
-def test_preservice_band_opens_in_room_with_stream_sends_off():
+def test_preservice_only_sets_channel_mutes():
     roles = {"/ch/01": "worship", "/ch/02": "worship", "/ch/07": "pastor", "/rtn/aux": "media"}
     scene = next(scene for scene in suggested_scenes(roles) if scene.id == "pre_service")
     cfg = AutomationConfiguration(enabled=True)
     commands = scene_commands(cfg, scene)
     for strip in ("/ch/01", "/ch/02"):
         assert commands[f"{strip}/mix/on"] == 1
-        assert commands[f"{strip}/mix/lr"] == 1
-        assert commands[f"{strip}/mix/05/level"] == 0
-        assert commands[f"{strip}/mix/06/level"] == 0
     assert commands["/ch/07/mix/on"] == 0
-    assert commands["/rtn/aux/mix/lr"] == 0
-    assert commands["/rtn/aux/mix/05/level"] > 0
+    assert commands["/rtn/aux/mix/on"] == 1
+    assert all(path.endswith("/mix/on") for path in commands)
 
 
 @pytest.mark.parametrize("bus", [1, 3, 5])
 @pytest.mark.parametrize("enabled", [False, True])
-def test_normal_scene_keeps_both_routes_and_matching_levels_when_muted(bus, enabled):
+def test_normal_scene_only_sets_channel_mute(bus, enabled):
     scene = MixerScene(id="custom", label="Custom", channels={
         "/ch/07": SceneChannel(room=SceneLevel(enabled=enabled, level_db=-9),
                                livestream=SceneLevel(enabled=not enabled, level_db=-30)),
     })
     commands = scene_commands(AutomationConfiguration(livestream_bus=bus), scene)
     assert commands["/ch/07/mix/on"] == int(enabled)
-    assert commands["/ch/07/mix/lr"] == 1
-    assert commands["/ch/07/mix/fader"] == fader_wire(-9)
-    for send in (bus, bus + 1):
-        assert commands[f"/ch/07/mix/{send:02}/level"] == fader_wire(-9)
-    assert all(path.startswith("/ch/07/") for path in commands)
-    if not enabled:
-        assert next(iter(commands)) == "/ch/07/mix/on", "Mute before restoring routes"
-    else:
-        assert list(commands)[-1] == "/ch/07/mix/on", "Open only after setting levels"
+    assert commands == {"/ch/07/mix/on": int(enabled)}
 
 
 def test_old_presets_link_without_changing_saved_json_and_stream_only_presets_work():
@@ -440,21 +418,21 @@ def test_pastor_can_be_unmuted_in_congregation_then_sermon_preserves_live_level(
         assert worker.status["state"] == "adjusted"
         assert desk.values["/ch/01/mix/lr"] == 1
         assert desk.values["/ch/01/mix/fader"] == 0.5
-        assert desk.values["/ch/01/mix/05/level"] == 0.5
+        assert desk.values["/ch/01/mix/05/level"] == 0.1
         await worker.tick(cue(cfg, "pastor"))
         assert desk.values["/ch/01/mix/on"] == 1
         assert desk.values["/ch/01/mix/fader"] == 0.5
     asyncio.run(scenario())
 
 
-def test_preservice_to_service_restores_room_only_band_stream_routes():
+def test_preservice_to_service_preserves_existing_routes_and_levels():
     async def scenario():
         desk = Desk()
         cfg = config(scenes=suggested_scenes({"/ch/01": "worship"}))
         worker = SceneAutomation(desk)
         await worker.tick(cue(cfg, "pre_service"))
         assert desk.values["/ch/01/mix/on"] == 1
-        assert desk.values["/ch/01/mix/05/level"] == 0
+        assert desk.values["/ch/01/mix/05/level"] == 0.1
         await worker.tick(cue(cfg, "pastor"))
         assert desk.values["/ch/01/mix/on"] == 0
         assert desk.values["/ch/01/mix/lr"] == 1
@@ -464,7 +442,7 @@ def test_preservice_to_service_restores_room_only_band_stream_routes():
         await worker.tick(cue(cfg, "pastor"))
         assert len(desk.writes) == count
         await worker.tick(cue(cfg, "pre_service"))
-        assert desk.values["/ch/01/mix/05/level"] == 0
+        assert desk.values["/ch/01/mix/05/level"] == 0.1
     asyncio.run(scenario())
 
 
@@ -486,4 +464,27 @@ def test_turning_auto_off_and_on_does_not_recall_the_current_preset():
         await worker.tick(cue(cfg))
         assert len(desk.writes) == count
         assert desk.values["/ch/01/mix/fader"] == 0.25
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("manual", [False, True])
+@pytest.mark.parametrize("scene_id", ["pastor", "worship", "pre_service"])
+def test_all_scene_paths_preserve_current_levels_routes_and_gate_targets(manual, scene_id):
+    async def scenario():
+        desk = Desk()
+        desk.values["/ch/01/mix/lr"] = 0
+        before = dict(desk.values)
+        cfg = config(follow_service=not manual)
+        cfg.scenes.append(MixerScene(id="pre_service", label="Pre-service", channels={
+            "/ch/01": SceneChannel(room=SceneLevel(enabled=True, level_db=10),
+                                   livestream=SceneLevel(enabled=False, level_db=-90)),
+        }))
+        cfg.manual_scene_id = scene_id if manual else None
+        worker = SceneAutomation(desk)
+        await worker.tick(cue(cfg, scene_id))
+        for path, value in before.items():
+            if path != "/ch/01/mix/on":
+                assert desk.values[path] == value
+        assert all(path.endswith("/mix/on") for path, _ in desk.writes)
+        assert not desk.stream_gate.targets
     asyncio.run(scenario())

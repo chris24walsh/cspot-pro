@@ -1,4 +1,4 @@
-"""Presentation-driven XR18 levels. Configuration is inert until explicitly enabled."""
+"""Presentation-driven XR18 channel mutes. Configuration is inert until explicitly enabled."""
 
 import asyncio
 import logging
@@ -187,53 +187,17 @@ def fader_wire(db: float) -> float:
 
 
 def scene_commands(cfg: AutomationConfiguration, scene: MixerScene) -> dict[str, float | int]:
+    """Apply channel mute states only; preserve operator levels and routing."""
     commands = {}
-    opens = {}
-    separate_routes = scene.id == "pre_service"
     for strip_id, channel in scene.channels.items():
         room = channel.room if cfg.room_enabled else None
         stream = channel.livestream if cfg.livestream_enabled else None
-        if (room and room.enabled) or (stream and stream.enabled):
-            opens[strip_id + "/mix/on"] = 1
-        elif room is not None or stream is not None:
-            commands[strip_id + "/mix/on"] = 0
-        if cfg.room_enabled and channel.room is not None:
-            commands[strip_id + "/mix/lr"] = int(channel.room.enabled or not separate_routes)
-            if channel.room.enabled or not separate_routes:
-                commands[strip_id + "/mix/fader"] = fader_wire(channel.room.level_db)
-        if cfg.livestream_enabled and channel.livestream is not None:
-            from app.modules.mixer.level_balance import nominal_level
-            nominal = cfg.independent_stream_levels.get(strip_id, channel.livestream.level_db)
-            if strip_id not in cfg.independent_stream_levels and nominal <= -90:
-                nominal = -120
-            level = (
-                nominal_level(nominal, cfg.stream_offset_db)
-                if channel.livestream.enabled or not separate_routes else 0.0
+        if room is not None or stream is not None:
+            commands[strip_id + "/mix/on"] = int(
+                bool((room and room.enabled) or (stream and stream.enabled))
             )
-            for bus in (cfg.livestream_bus, cfg.livestream_bus + 1):
-                commands[f"{strip_id}/mix/{bus:02}/level"] = level
-    # Route and set levels before opening microphones.
-    commands.update(opens)
     return commands
 
-
-def check_routing(cfg: AutomationConfiguration, scene: MixerScene, values: dict) -> None:
-    if not cfg.livestream_enabled or not any(
-        c.livestream is not None for c in scene.channels.values()
-    ):
-        return
-    left = cfg.livestream_bus
-    if values.get(f"/config/buslink/{left}-{left + 1}") != 1:
-        raise ValueError(
-            f"Link livestream buses {left}/{left + 1} in Routing before enabling scenes"
-        )
-    for strip_id, channel in scene.channels.items():
-        if channel.livestream is None:
-            continue
-        for bus in (left, left + 1):
-            root = f"{strip_id}/mix/{bus:02}"
-            if values.get(root + "/tap") != 3 or values.get(root + "/grpon") != 0:
-                raise ValueError(f"Set {strip_id} Bus {bus} to Pre fader, with subgroup off")
 
 
 @dataclass(frozen=True)
@@ -407,9 +371,7 @@ class SceneAutomation:
         key = (
             state.host,
             scene_id,
-            tuple(sorted(scene_commands(cfg.model_copy(update={
-                "stream_offset_db": 0, "independent_stream_levels": {}
-            }), scene).items())),
+            tuple(sorted(commands.items())),
             cfg.manual_revision,
             service_id if cfg.follow_service else (self.applied_key[-1] if self.applied_key else None),
         )
@@ -436,11 +398,10 @@ class SceneAutomation:
         if not commands:
             self.status.update(
                 state="waiting",
-                detail="Map inputs and save scene levels before enabling automation",
+                detail="Map inputs and save scene mute states before enabling automation",
             )
             return
         try:
-            check_routing(cfg, scene, self.mixer.values)
             # Validate every command before sending any of them. In particular,
             # missing readbacks must never cause a half-applied house/stream scene.
             for path, value in commands.items():
@@ -448,25 +409,8 @@ class SceneAutomation:
         except ValueError as error:
             self.status.update(state="waiting", detail=str(error))
             return
-        if cfg.follow_service and not cfg.manual_scene_id:
-            # Automatic cues change routing and mutes, preserving working room
-            # levels. Explicit scene applications still recall saved presets.
-            from app.modules.mixer.level_balance import offset_level
-            for strip_id, channel in scene.channels.items():
-                room_path = strip_id + "/mix/fader"
-                if room_path in commands:
-                    commands[room_path] = self.mixer.values[room_path]
-                if (cfg.room_enabled and cfg.livestream_enabled
-                        and strip_id not in cfg.independent_stream_levels
-                        and channel.livestream is not None
-                        and (channel.livestream.enabled or scene.id != "pre_service")
-                        and room_path in self.mixer.values):
-                    for bus in (cfg.livestream_bus, cfg.livestream_bus + 1):
-                        commands[f"{strip_id}/mix/{bus:02}/level"] = offset_level(
-                            self.mixer.values[room_path], cfg.stream_offset_db
-                        )
         self.expected = commands
-        self.status.update(state="applying", detail="Applying room and livestream scene routing")
+        self.status.update(state="applying", detail="Applying channel mute states")
         logger.info(
             "Applying hardware scene scene=%s service=%s manual_revision=%s commands=%s",
             scene_id, state.service_id, cfg.manual_revision, len(commands),

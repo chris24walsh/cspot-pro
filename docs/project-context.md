@@ -1142,3 +1142,14 @@ Prepared Bible readings have an explicit verse range and a configurable number
 of verses per slide (or the whole passage). Present and Worship Live show current
 references and passage progress. Present defaults to bounded verse navigation;
 free browsing is opt-in and retains the original passage for a quick return.
+
+## Scene mute behavior (24 December 2026)
+
+Hardware audio scenes only change mapped channel mute states. Automatic service
+cues, source scene buttons and Apply & hold preserve current room faders, stream
+sends, routing, offsets and desk stream gate restore levels. Saved preset dB
+values remain compatible but are never recalled by scenes. This also applies to
+Pre-service: separate output routing must be configured manually, rather than
+by changing send levels during a scene. A channel is unmuted when either enabled
+output needs it; channel mute affects all outputs. This supersedes earlier
+descriptions of scene level recall or separate pre-service scene routing.
